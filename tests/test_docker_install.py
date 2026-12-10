@@ -228,7 +228,8 @@ def test_standard_image_uses_glibc_and_keeps_seccomp_build_tools_out_of_runtime(
     """glibc provides a cryptography wheel on ARMv7; headers stay build-only."""
     body = DOCKERFILE.read_text(encoding="utf-8")
     assert body.count("FROM python:3.14-slim") == 1
-    assert "FROM debian:trixie-slim@sha256:" in body
+    assert "FROM debian:forky-slim@sha256:" in body
+    assert "COPY docker/debian-builder.sources /etc/apt/sources.list.d/debian.sources" in body
     assert "apk add" not in body
     assert "libseccomp-dev" in body.split("FROM ", 2)[1]
     runtime = body.rsplit("\nFROM ", 1)[-1]
@@ -266,6 +267,14 @@ def test_the_runtime_image_can_clone_a_bundled_plugin():
     assert "command -v git" in workflow
     assert "prove_upstream_acquisition.py" in workflow
     assert "--network none" in workflow
+
+
+def test_runtime_image_does_not_ship_the_python_package_installer():
+    """Dependencies are pinned into the image; runtime pip is unnecessary."""
+    body = DOCKERFILE.read_text(encoding="utf-8")
+    runtime = body.rsplit("\nFROM ", 1)[-1]
+    assert "/usr/local/lib/python3.14/site-packages/pip" in runtime
+    assert "/usr/local/lib/python3.14/ensurepip" in runtime
 
 
 def test_the_install_guide_exists_and_the_readme_sends_people_to_it():

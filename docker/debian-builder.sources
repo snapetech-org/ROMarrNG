@@ -1,0 +1,14 @@
+# Immutable package-index selection for the Python 3.14 Trixie builder.
+Types: deb
+URIs: https://snapshot.debian.org/archive/debian/20261210T130000Z/
+Suites: trixie trixie-updates
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+Check-Valid-Until: no
+
+Types: deb
+URIs: https://snapshot.debian.org/archive/debian-security/20261210T130000Z/
+Suites: trixie-security
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+Check-Valid-Until: no

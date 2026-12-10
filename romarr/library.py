@@ -47,9 +47,9 @@ ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar")
 #: Handled by the standard library, with no tool to install.
 _STDLIB_ARCHIVES = (".zip",)
 
-# Keep XML-based archive formats outside libarchive: Debian Trixie currently
-# ships libxml2 without a fix for CVE-2026-6653. ROMarr only promises 7z and
-# RAR here, so require their real format signatures before invoking bsdtar.
+# Keep XML-based archive formats outside libarchive. ROMarr only promises 7z
+# and RAR here, so require their real format signatures before invoking
+# bsdtar; a filename suffix alone must not select a complex parser.
 _BSDTAR_SIGNATURES = {
     ".7z": (b"7z\xbc\xaf'\x1c",),
     ".rar": (b"Rar!\x1a\x07\x00", b"Rar!\x1a\x07\x01\x00"),

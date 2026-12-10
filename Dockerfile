@@ -8,7 +8,7 @@ FROM python:3.14-slim@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638
 # Build tools stay out of the runtime image. libseccomp-dev is what pyseccomp
 # compiles against -- the sandbox ROM Hub confines plugins with.
 # libffi-dev lets CFFI compile when pip has no wheel for the target Python/arch.
-COPY docker/debian.sources /etc/apt/sources.list.d/debian.sources
+COPY docker/debian-builder.sources /etc/apt/sources.list.d/debian.sources
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends build-essential libseccomp-dev libffi-dev \
@@ -20,7 +20,7 @@ RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-build.lock 
  && pip install --no-cache-dir --no-build-isolation --require-hashes --prefix=/install -r /tmp/requirements.lock
 
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:forky-slim@sha256:d337dc50fa1d5493005d8356c64244e64ec221f72204033e93a62845f2358b05
 
 ARG TARGETARCH
 
@@ -73,6 +73,15 @@ RUN sed 's|https://|http://|g' /tmp/debian.sources > /etc/apt/sources.list.d/deb
 
 COPY --from=builder /usr/local /usr/local
 COPY --from=builder /install /usr/local
+
+# pip is a build-time tool only. Keeping it in the runtime image exposes its
+# embedded build-environment SBOM as a false-positive setuptools CVE and lets
+# runtime plugin code install arbitrary packages outside the pinned image.
+RUN rm -rf \
+    /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.14 \
+    /usr/local/lib/python3.14/ensurepip \
+    /usr/local/lib/python3.14/site-packages/pip \
+    /usr/local/lib/python3.14/site-packages/pip-*.dist-info
 
 # Ship the matching Chromium build with the main image. Browser downloads run
 # as the same unprivileged account as ROMarr; install-time dependencies and

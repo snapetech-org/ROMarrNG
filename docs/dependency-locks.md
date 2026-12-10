@@ -5,8 +5,9 @@ client, and the immutable ROM Hub source archive. `requirements.lock` is the
 complete runtime closure with artifact hashes; `requirements.txt` is its
 identical scanner-compatible mirror. Test and build environments have separate
 `.in`/`.lock` files. The
-`requirements-runtime-base.in`/`.lock` pair pins pip and setuptools in the final
-images so patched tooling replaces outdated copies shipped by the Python base
+`requirements-runtime-base.in`/`.lock` pair pins pip and setuptools in the build
+stage so patched tooling replaces outdated copies shipped by the Python base
+image while dependencies are installed. Runtime pip is removed from the final
 image. Python 3.12+ is required by the included ROM Hub version.
 
 Regenerate in a clean Python environment with pip-tools, reviewing changed
@@ -22,19 +23,22 @@ pip-compile --allow-unsafe --generate-hashes --resolver=backtracking --output-fi
 
 Install the build lock first, then the intended environment with
 `--no-build-isolation --require-hashes`. This prevents an sdist build from
-silently fetching unpinned build dependencies. The final image layer installs
+silently fetching unpinned build dependencies. The build stage installs
 `requirements-runtime-base.lock` after copying application packages, replacing
 the vulnerable pip and setuptools copies that ship in the pinned base image.
+The final runtime keeps the patched setuptools but removes pip and ensurepip
+because they are not required to run ROMarrNG.
 Verify both supported native architectures and the production Python version
 after updating locks.
 
-The Dockerfile pins the Python manifest digest and copies
-`docker/debian.sources`, selecting signed Debian package indexes at a fixed
-snapshot timestamp. Update the digest and timestamp together deliberately,
-then rebuild and scan. Snapshot signature verification remains enabled; only
-index expiry checking is disabled for the historical snapshot. Playwright is
-pinned in the runtime lock, and the image installs its matching Chromium build
-and system dependencies during the image build.
+The Dockerfile pins the Python builder manifest and Debian runtime manifest
+digests. `docker/debian-builder.sources` selects signed Trixie indexes matching
+the Python builder; `docker/debian.sources` selects signed Forky runtime indexes
+at the same fixed snapshot timestamp. Update each base and its matching
+timestamp deliberately, then rebuild and scan. Snapshot signature verification
+remains enabled; only index expiry checking is disabled for the historical
+snapshot. Playwright is pinned in the runtime lock, and the image installs its
+matching Chromium build and system dependencies during the image build.
 
 Image validation exports the image it exercised as an artifact. Release
 publication loads that artifact and publishes the same platform image, then

@@ -11,12 +11,17 @@ boundaries, or scanner freshness.
 ## Changes
 
 - Updated the Python base image to the current Python 3.14 slim digest and
-  refreshed the pinned Debian Trixie package snapshot to 2026-12-10.
+  refreshed the pinned Debian package snapshots to 2026-12-10. The build stage
+  stays on Trixie to match the Python base; the runtime now uses the pinned,
+  multi-architecture Debian Forky slim image and Forky snapshot.
 - Updated Authlib to 1.9.11 across all runtime and test locks. This release
   includes OAuth/OIDC state handling and JWT/JWS robustness fixes. Updated
   Playwright to 1.65.3 and pip to 26.3.1 in its build/runtime tooling locks.
 - Added `libatomic1`, required by the refreshed Playwright Node driver at
   container startup.
+- Removed pip and ensurepip from the runtime image. Hash-locked dependency
+  installation remains in the builder, while runtime plugin installation keeps
+  its required Git client.
 - Updated the Semgrep and Trivy versions used by local and CI scans.
 - Added a format-signature check before ROMarr sends `.7z` or `.rar` files to
   libarchive. ROMarr's supported 7z and RAR signatures remain accepted; files
@@ -24,30 +29,33 @@ boundaries, or scanner freshness.
 
 ## Findings and residual risk
 
-The published `latest` image scan began with 165 HIGH/CRITICAL package
-findings (one CRITICAL, 164 HIGH) on each checked architecture. The rebuilt
-amd64 candidate has 99 findings (one CRITICAL, 98 HIGH). The Debian OS package
-findings with fixes available in the selected snapshot were eliminated. Most
-remaining package findings do not yet have a Debian Trixie fixed version; the
-scanner also flags a setuptools version embedded in pip's wheel metadata,
-which is a known false positive documented in the security scanning guide.
+The published `latest` image initially had 165 HIGH/CRITICAL findings (one
+CRITICAL, 164 HIGH); the updated Trixie-based candidate had 99 (one CRITICAL,
+98 HIGH). The final Forky runtime candidate scans at **zero CRITICAL and zero
+HIGH CVEs**. That includes removal of the `libxml2` CVE and the other Debian
+package findings. Removing runtime pip also removed the scanner's setuptools
+finding, which came from pip's embedded build-environment SBOM rather than the
+installed setuptools 84.2.1 package.
 
-The remaining CRITICAL scanner result is CVE-2026-6653 in Debian's `libxml2`
-2.12.7 package, pulled in by `libarchive-tools`. Debian's tracker currently
-lists Trixie as vulnerable without a fix, while classifying the issue as
-minor/no-DSA. ROMarr now rejects non-7z and non-RAR signatures before invoking
-libarchive, reducing exposure through ROM archive imports. The OS package
-finding remains open and must be rescanned when Debian publishes a Trixie fix.
+The image was built for `linux/amd64` from Debian Forky snapshot
+`20261210T130000Z` and scanned with Trivy 0.77.0's current vulnerability
+database on 2026-12-10. Git and the headless Chromium runtime remain because
+ROM Hub plugin installation and browser-based acquisition depend on them.
+The native ARM64 image and release workflow gates still need to pass before
+publication.
 
 ## Validation
 
 - Built the amd64 candidate image successfully.
-- Semgrep 1.188.0: 0 findings across 305 tracked files.
-- Trivy 0.77.0 filesystem scan: 0 Python dependency vulnerabilities, 0
-  detected secrets, and the existing acknowledged Docker root-user finding
-  (DS-0002).
-- Trivy 0.77.0 image scan: 99 HIGH/CRITICAL findings, including the single
-  unpatched `libxml2` CVE described above.
+- Final local image scan: 0 CRITICAL/HIGH CVEs (Trivy 0.77.0).
+- Container imports `romarr.app`, starts the browser availability check, and
+  confirms the runtime `pip` command is absent. Browser launch is blocked in
+  this nested local Docker environment because Chromium's required sandbox is
+  unavailable; native CI image checks remain the release gate.
+- The local focused pytest run cannot collect this checkout's tests because
+  the host Python environment lacks the project dependency `authlib`.
 
-No release or deployment was performed. Re-run image scanning after updating
-the Debian snapshot, especially once CVE-2026-6653 is fixed for Trixie.
+The filesystem scan previously reported no Python dependency CVEs and the
+documented Docker root-user misconfiguration exception (DS-0002); this is not
+a CVE. The release remains held until current-head native AMD64/ARM64 CI, image
+boot, Semgrep, Trivy, and release-note gates pass.
