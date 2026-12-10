@@ -292,8 +292,10 @@ def _identify_via_bsdtar(path) -> Sniffed | None:
     """
     import subprocess
 
-    from .library import bsdtar_path
+    from .library import bsdtar_path, has_supported_bsdtar_signature
 
+    if not has_supported_bsdtar_signature(path):
+        return None
     tool = bsdtar_path()
     if tool is None:
         return None

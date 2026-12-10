@@ -47,6 +47,27 @@ ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar")
 #: Handled by the standard library, with no tool to install.
 _STDLIB_ARCHIVES = (".zip",)
 
+# Keep XML-based archive formats outside libarchive: Debian Trixie currently
+# ships libxml2 without a fix for CVE-2026-6653. ROMarr only promises 7z and
+# RAR here, so require their real format signatures before invoking bsdtar.
+_BSDTAR_SIGNATURES = {
+    ".7z": (b"7z\xbc\xaf'\x1c",),
+    ".rar": (b"Rar!\x1a\x07\x00", b"Rar!\x1a\x07\x01\x00"),
+}
+
+
+def has_supported_bsdtar_signature(path: str | Path) -> bool:
+    suffix = Path(path).suffix.lower()
+    signatures = _BSDTAR_SIGNATURES.get(suffix, ())
+    if not signatures:
+        return False
+    try:
+        with Path(path).open("rb") as source:
+            header = source.read(max(map(len, signatures)))
+    except OSError:
+        return False
+    return any(header.startswith(signature) for signature in signatures)
+
 
 def _bsdtar() -> str | None:
     """A libarchive `bsdtar`, which reads 7z, rar and zip uniformly.
@@ -415,6 +436,11 @@ def _source_for(download: Path, platform: Platform | None = None) -> _Source:
                 "installed, so its contents cannot be read. Install "
                 "libarchive-tools (Debian/Alpine) or use the official ROMarr "
                 "image, which ships it.")
+        if (suffix not in _STDLIB_ARCHIVES
+                and not has_supported_bsdtar_signature(download)):
+            raise ValueError(
+                f"{download.name} does not have a valid {suffix[1:].upper()} signature"
+            )
         return _BsdtarSource(download, tool)
     return _PathSource(download)
 
