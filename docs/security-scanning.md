@@ -8,8 +8,8 @@ The installed pre-commit hook runs Semgrep on staged source/config files; Trivy 
 
 The active Docker validation workflow gates images on scanners and PR dependency
 review; legacy standalone workflows are disabled in repository settings.
-Pushes to `main` and pull requests run Semgrep CE 1.184.0 with current
-`p/default` rules and Trivy 0.76.2 with current advisory data. Scanner versions
+Pushes to `main` and pull requests run Semgrep CE 1.188.0 with current
+`p/default` rules and Trivy 0.77.0 with current advisory data. Scanner versions
 are reviewed explicitly rather than following mutable `latest` tags. Findings
 fail by default; Trivy includes unfixed HIGH/CRITICAL vulnerabilities. Scan
 artifacts are retained for review. The Semgrep rules and advisory database are

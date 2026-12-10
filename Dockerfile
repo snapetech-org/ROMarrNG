@@ -3,7 +3,7 @@
 # Keep compiler headers in the builder. The runtime starts from clean Debian
 # so replacing Python tooling cannot leave vulnerable base-image layers behind.
 
-FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS builder
+FROM python:3.14-slim@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638eb3d9c5940e58 AS builder
 
 # Build tools stay out of the runtime image. libseccomp-dev is what pyseccomp
 # compiles against -- the sandbox ROM Hub confines plugins with.
@@ -50,6 +50,7 @@ RUN sed 's|https://|http://|g' /tmp/debian.sources > /etc/apt/sources.list.d/deb
     git \
     gosu \
     libarchive-tools \
+    libatomic1 \
     libbz2-1.0 \
     libdb5.3t64 \
     libffi8 \
