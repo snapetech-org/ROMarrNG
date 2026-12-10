@@ -429,11 +429,6 @@ def _source_for(download: Path, platform: Platform | None = None) -> _Source:
     if download.is_file() and suffix in _STDLIB_ARCHIVES:
         return _ZipSource(download)
     if download.is_file() and suffix in ARCHIVE_SUFFIXES:
-        if (suffix not in _STDLIB_ARCHIVES
-                and not has_supported_bsdtar_signature(download)):
-            raise ValueError(
-                f"{download.name} does not have a valid {suffix[1:].upper()} signature"
-            )
         tool = bsdtar_path()
         if tool is None:
             raise MissingArchiveTool(
@@ -441,6 +436,11 @@ def _source_for(download: Path, platform: Platform | None = None) -> _Source:
                 "installed, so its contents cannot be read. Install "
                 "libarchive-tools (Debian/Alpine) or use the official ROMarr "
                 "image, which ships it.")
+        if (suffix not in _STDLIB_ARCHIVES
+                and not has_supported_bsdtar_signature(download)):
+            raise ValueError(
+                f"{download.name} does not have a valid {suffix[1:].upper()} signature"
+            )
         return _BsdtarSource(download, tool)
     return _PathSource(download)
 
