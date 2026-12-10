@@ -37,25 +37,28 @@ package findings. Removing runtime pip also removed the scanner's setuptools
 finding, which came from pip's embedded build-environment SBOM rather than the
 installed setuptools 84.2.1 package.
 
-The image was built for `linux/amd64` from Debian Forky snapshot
+The local image was built for `linux/amd64` from Debian Forky snapshot
 `20261210T130000Z` and scanned with Trivy 0.77.0's current vulnerability
-database on 2026-12-10. Git and the headless Chromium runtime remain because
-ROM Hub plugin installation and browser-based acquisition depend on them.
-The native ARM64 image and release workflow gates still need to pass before
-publication.
+database on 2026-12-10. Its image ID is
+`sha256:136dd42816eb2418cf0df32272a149fecf0dc764d646ac2383c1036aa817faf0`.
+Git and the headless Chromium runtime remain because ROM Hub plugin
+installation and browser-based acquisition depend on them. Current-head CI
+then rebuilt and booted the native AMD64 and ARM64 images successfully, and
+passed the native test, acquisition, Windows, Trivy, Semgrep, and release-note
+gates in [workflow run 48579389158](https://github.com/snapetech-org/ROMarrNG/actions/runs/48579389158).
 
 ## Validation
 
 - Built the amd64 candidate image successfully.
 - Final local image scan: 0 CRITICAL/HIGH CVEs (Trivy 0.77.0).
-- Container imports `romarr.app`, starts the browser availability check, and
-  confirms the runtime `pip` command is absent. Browser launch is blocked in
-  this nested local Docker environment because Chromium's required sandbox is
-  unavailable; native CI image checks remain the release gate.
+- Container imports `romarr.app`, reports healthy under its normal entrypoint,
+  and confirms the runtime `pip` command is absent. Direct local browser launch
+  is blocked by this nested Docker host's sandbox restriction; packaged
+  acquisition passed on both native CI architectures.
 - The local focused pytest run cannot collect this checkout's tests because
-  the host Python environment lacks the project dependency `authlib`.
+  the host Python environment lacks the project dependency `authlib`; the full
+  pytest suites passed on native AMD64 and ARM64 CI.
 
 The filesystem scan previously reported no Python dependency CVEs and the
 documented Docker root-user misconfiguration exception (DS-0002); this is not
-a CVE. The release remains held until current-head native AMD64/ARM64 CI, image
-boot, Semgrep, Trivy, and release-note gates pass.
+a CVE. The v0.14.24 release is being prepared from the validated main head.

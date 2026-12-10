@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.14.24] - 2026-12-10
+
+### User-facing changes
+
+#### Fixed
+
+- **Integration:** The SeerrNG provider key can now read the platform directory at /api/integration/seerrng/v1/platforms, so SeerrNG can list systems and create emulation requests without ROMarrNG's main API key.
+
+#### Security
+
+- **Authentication:** ROMarr rejects files mislabeled as 7z or RAR before archive parsing and updates its authentication library. Its refreshed Debian runtime clears 99 critical/high CVE findings; pip is removed from the runtime image while hash-locked builds remain.
+  - **Action required:** Update to ROMarrNG 0.14.24.
+
 ## [0.14.23] - 2026-12-08
 
 ### User-facing changes
