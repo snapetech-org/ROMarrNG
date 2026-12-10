@@ -59,6 +59,20 @@ gates in [workflow run 48579389158](https://github.com/snapetech-org/ROMarrNG/ac
   the host Python environment lacks the project dependency `authlib`; the full
   pytest suites passed on native AMD64 and ARM64 CI.
 
-The filesystem scan previously reported no Python dependency CVEs and the
-documented Docker root-user misconfiguration exception (DS-0002); this is not
-a CVE. The v0.14.24 release is being prepared from the validated main head.
+The filesystem scan reported no Python dependency CVEs and retained the
+documented Docker root-user misconfiguration exception (DS-0002). That is a
+non-CVE configuration finding: the entrypoint needs root briefly to prepare
+`/config`, then drops privileges and runs ROMarrNG as `PUID:PGID`.
+
+ROMarrNG v0.14.24 was published from validated main commit
+[`09a2cc6`](https://github.com/snapetech-org/ROMarrNG/commit/09a2cc6ef6776347845b06b7216747ef8a3476ef).
+The release CI passed both native image builds and boots, both native pytest
+suites, packaged acquisition on AMD64 and ARM64, and all security, Windows,
+dependency, and release-note gates in [run 48595649221](https://github.com/snapetech-org/ROMarrNG/actions/runs/48595649221).
+The tagged publication completed successfully on retry in [run
+48599616698](https://github.com/snapetech-org/ROMarrNG/actions/runs/48599616698).
+The published multi-architecture image digest is
+`sha256:8613666fc8aa71c069ecdfff4b356dbc300b433c2f0f9a0f69f818f89a112027`;
+the `latest`, `main`, `master`, and `stable` aliases all resolve to that digest.
+GitHub currently reports zero open critical/high Dependabot alerts and zero
+open CodeQL alerts.
