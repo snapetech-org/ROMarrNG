@@ -8,7 +8,7 @@ services:
       PROXY_AUTH_WHITELIST: "/api/*"
 
   web:
-    image: ghcr.io/snapetech-org/romarrng:0.16.1@sha256:045511189d8a8e16b2ac2daae7b3ee4b6e14b859eaaccaf4edf9a5fb6b308b81
+    image: ghcr.io/snapetech-org/romarrng:0.16.2@sha256:ea627b5758c308a019fcea3d771c24989ef54fb90b4b8124a09283444241cf04
     restart: on-failure
     read_only: true
     cap_drop:

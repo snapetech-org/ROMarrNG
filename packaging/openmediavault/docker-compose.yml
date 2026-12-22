@@ -15,7 +15,7 @@
 
 services:
   romarr:
-    image: ghcr.io/snapetech-org/romarrng:0.16.1
+    image: ghcr.io/snapetech-org/romarrng:0.16.2
     container_name: romarr
     restart: unless-stopped
     ports:

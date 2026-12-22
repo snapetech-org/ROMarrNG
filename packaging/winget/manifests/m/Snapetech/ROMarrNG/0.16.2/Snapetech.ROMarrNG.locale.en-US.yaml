@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
 PackageIdentifier: Snapetech.ROMarrNG
-PackageVersion: 0.16.1
+PackageVersion: 0.16.2
 PackageLocale: en-US
 Publisher: Snapetech
 PublisherUrl: https://github.com/snapetech-org/ROMarrNG
@@ -29,13 +29,8 @@ Tags:
 - retro
 - roms
 ReleaseNotes: |-
-  - Open Pass the pad on Stats to run a local tournament, rotate the starter, set handicaps and play a rematch. The scoreboard stays in the current browser tab.
-  - Renamed downloads now match active requests more reliably and keep their translation folders. SeerrNG requests retain their status when a download is replaced.
-  - Restored library metadata refresh, Switch identification, optional update and DLC routing, frontend import previews and authenticated archive downloads.
-  - Fixed Windows file imports and SQLite backup handling, macOS download cleanup, Android startup assets and Apple build paths. The library WebSocket relay also works when the server has many files open.
-  - Docker validation follows the exact release tag and commit. Container users upgrading from 0.14.27 should use the 0.16.1 images once published. The missing 0.15.0, 0.15.1 and 0.16.0 images have not been backfilled.
-  - The Proxmox updater stages code and dependencies together and can roll back a failed switch without restoring stale library state.
-ReleaseNotesUrl: https://github.com/snapetech-org/ROMarrNG/releases/tag/v0.16.1
+  - Security: Standard and browser container images now include updated Alpine BusyBox and Ubuntu shadow packages addressing CVE-2026-124747 and CVE-2026-150246. Update to ROMarrNG 0.16.2.
+ReleaseNotesUrl: https://github.com/snapetech-org/ROMarrNG/releases/tag/v0.16.2
 Documentations:
 - DocumentLabel: Getting started
   DocumentUrl: https://github.com/snapetech-org/ROMarrNG/blob/main/docs/GETTING-STARTED.md

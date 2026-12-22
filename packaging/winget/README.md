@@ -1,18 +1,19 @@
 # ROMarrNG for winget
 
 The draft multi-file manifest is at
-`manifests/m/Snapetech/ROMarrNG/0.16.1/`. It targets the path used by
+`manifests/m/Snapetech/ROMarrNG/0.16.2/`. It targets the path used by
 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), installs
-`ROMarrNG-0.16.1-win-x64.zip`, and adds the fork-specific `romarrng` command.
+`ROMarrNG-0.16.2-win-x64.zip`, and adds the fork-specific `romarrng` command.
 
-> **Release draft:** The 0.16.1 ZIP is not published yet. Its URL and checksum
-> are placeholders; the release workflow fills in the checksum and date from
-> the actual ROMarrNG release. Do not submit or install this manifest yet.
+> **Release published:** The 0.16.2 ZIP is available from the
+> [ROMarrNG v0.16.2 release](https://github.com/snapetech-org/ROMarrNG/releases/tag/v0.16.2).
+> The manifest URL and checksum were filled from the published release assets.
+> Validate the manifest before submitting it to winget-pkgs.
 
-After publication, validate with:
+Validate with:
 
 ```powershell
-winget validate --manifest packaging\winget\manifests\m\Snapetech\ROMarrNG\0.16.1
+winget validate --manifest packaging\winget\manifests\m\Snapetech\ROMarrNG\0.16.2
 ```
 
 Then submit with `wingetcreate` or copy the folder to the matching path in a

@@ -2,7 +2,7 @@
   "general": {
     "package": "romarr",
     "name": "ROMarr",
-    "version": "0.16.1",
+    "version": "0.16.2",
     "depends": [
       "docker-ce(>=20.10.17.r1)"
     ],

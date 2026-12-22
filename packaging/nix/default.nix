@@ -6,10 +6,10 @@ let
 in
 pkgs.stdenvNoCC.mkDerivation rec {
   pname = "romarrng";
-  version = "0.16.1";
+  version = "0.16.2";
   src = pkgs.fetchurl {
     url = "https://github.com/snapetech-org/ROMarrNG/archive/refs/tags/v${version}.tar.gz";
-    hash = "sha256-S6C1FL+M6ekeY7AIm94tkCYOfE6wHj40978LqB9vQBg=";
+    hash = "sha256-F0budwxuHJ1SUZb4WxPF2m4w9soxcTIQqqwzhBbn5MU=";
   };
 
   nativeBuildInputs = [ pkgs.makeWrapper ];

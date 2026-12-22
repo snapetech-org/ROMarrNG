@@ -87,6 +87,14 @@
   </keywords>
 
   <releases>
+    <release version="0.16.2" date="2026-12-22">
+      <url type="details">https://github.com/snapetech-org/ROMarrNG/releases/tag/v0.16.2</url>
+      <description>
+        <ul>
+          <li>Security: Standard and browser container images now include updated Alpine BusyBox and Ubuntu shadow packages addressing CVE-2026-124747 and CVE-2026-150246. Update to ROMarrNG 0.16.2.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.16.1" date="2026-12-17">
       <url type="details">https://github.com/snapetech-org/ROMarrNG/releases/tag/v0.16.1</url>
       <description>

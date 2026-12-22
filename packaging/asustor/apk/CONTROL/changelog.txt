@@ -1,3 +1,6 @@
+0.16.2
+- Update ROMarr to 0.16.2.
+
 0.16.1
 - Update ROMarr to 0.16.1.
 
