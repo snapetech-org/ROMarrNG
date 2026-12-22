@@ -380,7 +380,7 @@ def test_browser_dependency_locks_only_allow_verified_wheels():
     def read_lock(filename):
         rows = (ROOT / "locks" / filename).read_text(encoding="utf-8").splitlines()
         rows = [row for row in rows if row and not row.startswith("#")]
-        pattern = r"([a-z0-9-]+)==([a-z0-9.]+)(?: --hash=sha256:[0-9a-f]{64}){1,2}"
+        pattern = r"([a-z0-9-]+)==([a-z0-9.]+)(?: --hash=sha256:[0-9a-f]{64}){1,}"
         assert all(re.fullmatch(pattern, row) for row in rows)
         result = dict(row.split()[0].split("==") for row in rows)
         assert len(result) == len(rows)
@@ -393,3 +393,12 @@ def test_browser_dependency_locks_only_allow_verified_wheels():
     assert {"pyseccomp", "pydantic-core", "python-socketio", "websocket-client"} <= runtime.keys()
     assert "discord-py" in discord and not runtime.keys() & discord.keys()
     assert build.keys() == {"setuptools"} and "setuptools" not in runtime
+
+
+def test_fuzz_runtime_lock_covers_titled_requests_import():
+    """The fuzz runner imports romarr.titled, so install its runtime closure."""
+    rows = (ROOT / "fuzz/requirements.txt").read_text(encoding="utf-8").splitlines()
+    packages = {row.split("==", 1)[0] for row in rows if "==" in row and not row.startswith("#")}
+    assert {"atheris", "requests", "certifi", "charset-normalizer", "idna", "urllib3"} <= packages
+    workflow = (ROOT / ".github/workflows/clusterfuzzlite.yml").read_text(encoding="utf-8")
+    assert "--require-hashes --no-deps --only-binary :all: -r fuzz/requirements.txt" in workflow

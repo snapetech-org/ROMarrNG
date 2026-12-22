@@ -1,4 +1,14 @@
-# Atheris for the pull-request fuzz job (.github/workflows/clusterfuzzlite.yml).
-# Hash-pinned to the cp311 manylinux wheel that job installs.
+# Dependencies for the pull-request fuzz job (.github/workflows/clusterfuzzlite.yml).
+# Hash-pinned to the CPython 3.11 manylinux wheels installed by that Ubuntu x64 job.
 atheris==2.3.0 \
     --hash=sha256:e4e43d1ee4760916a84ff73c9c6cf9ac6eee80fc030479bbed43fe0b8e994981
+certifi==2026.10.23 \
+    --hash=sha256:e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1
+charset-normalizer==3.5.2 \
+    --hash=sha256:211d5a3eb6af8f513b8d4ca19a8c1b7accab1b5f0d3175f9826b03c1a920dc1f
+idna==3.20 \
+    --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
+requests==2.34.2 \
+    --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
+urllib3==2.8.0 \
+    --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3
