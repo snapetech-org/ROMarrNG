@@ -38,7 +38,7 @@ def package(output: Path) -> Path:
 
 
 def main(argv: list[str]) -> int:
-    out = Path(argv[1]) if len(argv) > 1 else ROOT / "romarrng-chrome-companion-0.16.1.zip"
+    out = Path(argv[1]) if len(argv) > 1 else ROOT / "romarrng-chrome-companion-0.16.2.zip"
     package(out)
     print(f"Packaged {out}")
     return 0
