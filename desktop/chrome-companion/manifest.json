@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ROMarrNG Companion",
-  "version": "0.16.1",
+  "version": "0.16.2",
   "description": "Scan game links, hash local libraries, and send downloads to a ROMarrNG server.",
   "icons": {
     "16": "icons/icon-16.png",
