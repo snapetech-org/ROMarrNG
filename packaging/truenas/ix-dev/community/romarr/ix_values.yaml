@@ -1,7 +1,7 @@
 images:
   image:
     repository: ghcr.io/snapetech-org/romarrng
-    tag: "0.16.1@sha256:045511189d8a8e16b2ac2daae7b3ee4b6e14b859eaaccaf4edf9a5fb6b308b81"
+    tag: "0.16.2@sha256:ea627b5758c308a019fcea3d771c24989ef54fb90b4b8124a09283444241cf04"
   container_utils_image:
     repository: ghcr.io/truenas/containers/container-utils
     tag: "1.1.2@sha256:6ddfdc314af9d18cfacb836ad266ef0ed91fecaa3686b20be72e464972860c08"

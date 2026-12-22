@@ -2,7 +2,7 @@ manifestVersion: 1
 id: romarrng
 category: media
 name: ROMarrNG
-version: "0.16.1"
+version: "0.16.2"
 tagline: The *arr for games
 description: >-
   Request a title and ROMarr searches your indexers through Prowlarr, hands the
