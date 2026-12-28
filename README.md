@@ -103,7 +103,7 @@ ROMarr is not the only *arr for games, and the others are good at different thin
 
 Forks and code reuse are welcome; independent projects should use their own branding. [Attribution and branding policy](docs/OFFICIAL-DISTRIBUTION.md#attribution-and-branding).
 
-**ROMarrNG is an independently maintained fork of ROMarr.** This repository publishes its source and release artifacts; store and community catalog submissions are tracked in [Package status](docs/STORES.md).
+**ROMarrNG is an independently maintained fork of ROMarr.** See [what ROMarr would need before it could retire](docs/FORK_RETIREMENT.md). This repository publishes its source and release artifacts; store and community catalog submissions are tracked in [Package status](docs/STORES.md).
 
 ## What can I use it for?
 

@@ -22,6 +22,8 @@ maintained operator and contributor guides.
 
 - [SeerrNG integration](SEERRNG-INTEGRATION.md): request, catalog, and
   download-delivery boundaries.
+- [What ROMarr needs before ROMarrNG can disappear](FORK_RETIREMENT.md): checked
+  conditions for retiring the fork, and a language comparison.
 - [Upstream comparison](UPSTREAM-PARITY.md): the current fork baseline,
   ROMarrNG-specific changes, and criteria for returning to upstream.
 - [Proof and claims](PROOF.md): source-backed evidence for product claims.
