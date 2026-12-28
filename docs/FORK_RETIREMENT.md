@@ -14,25 +14,25 @@ SeerrNG, and SeerrNG could also learn to use ROMarr's own connection.
 
 We compared ROMarrNG [`f6dd58c`](https://github.com/snapetech-org/ROMarrNG/commit/f6dd58cb179b) with ROMarr
 [`b8e0617`](https://github.com/BlizzHacker/romarr/commit/b8e061722ba4) (December 27, 2026). We also ran the official ROMarr
-1.32.0 container and connected SeerrNG's own client to it. We did not download a
-real game.
+1.32.0 container and connected SeerrNG's own client to it. We then opened a
+ROMarrNG data folder with that same release. We did not download a real game.
 
 ## The gates
 
-| What a replacement must provide                                                                | Does ROMarr have it?                                                                                                                                                          |
-| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **SeerrNG can connect.** It answers a version check that says what it supports.                | **No.** SeerrNG's client failed with "not found". ROMarr answers at a different address and doesn't report a contract version.                                                |
-| **Search and browse games from SeerrNG,** including DAT sets and platforms.                    | **No.** The catalog address returned "not found".                                                                                                                             |
-| **Request a game** using SeerrNG's own request number, without duplicates if it is sent twice. | **Yes.** We sent the same request twice and got one request back both times.                                                                                                  |
-| **Follow a request.** See its status and why it failed.                                        | **Yes.** It listed the request, its status, and the reason no release was found.                                                                                              |
-| **Retry or cancel a request.**                                                                 | **No.** There is no address to retry or cancel one of these requests.                                                                                                         |
-| **Deliver finished files** to the person who asked.                                            | **Partly.** It lists file paths for a finished request but cannot send the files through this connection.                                                                     |
-| **Check whether games are already in the library** in one lookup.                              | **No.** Not in this connection.                                                                                                                                               |
-| **A limited key** that only lets SeerrNG make requests.                                        | **No.** Scoped keys exist for signed-in accounts, but not for this connection.                                                                                                |
-| **Find ROM patches from SeerrNG.**                                                             | **No.** No patch search.                                                                                                                                                      |
-| **Extra limits on plugins.** File access is restricted as well as system calls.                | **Partly.** Plugins run with system-call filtering. ROMarrNG also restricts which files they can reach.                                                                       |
-| **Encrypted backups you can download.**                                                        | **Partly.** Stored data and backups can be encrypted. There is no separate encrypted download.                                                                                |
-| **A way to move over.**                                                                        | **Partly.** Both use the same base format, but ROMarr has since changed how it stores data. Moving from ROMarrNG to ROMarr has not been tested, so it is not safe to rely on. |
+| What a replacement must provide                                                                | Does ROMarr have it?                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **SeerrNG can connect.** It answers a version check that says what it supports.                | **No.** SeerrNG's client failed with "not found". ROMarr answers at a different address and doesn't report a contract version.                                 |
+| **Search and browse games from SeerrNG,** including DAT sets and platforms.                    | **No.** The catalog address returned "not found".                                                                                                              |
+| **Request a game** using SeerrNG's own request number, without duplicates if it is sent twice. | **Yes.** We sent the same request twice and got one request back both times.                                                                                   |
+| **Follow a request.** See its status and why it failed.                                        | **Yes.** It listed the request, its status, and the reason no release was found.                                                                               |
+| **Retry or cancel a request.**                                                                 | **No.** There is no address to retry or cancel one of these requests.                                                                                          |
+| **Deliver finished files** to the person who asked.                                            | **Partly.** It lists file paths for a finished request but cannot send the files through this connection.                                                      |
+| **Check whether games are already in the library** in one lookup.                              | **No.** Not in this connection.                                                                                                                                |
+| **A limited key** that only lets SeerrNG make requests.                                        | **No.** Scoped keys exist for signed-in accounts, but not for this connection.                                                                                 |
+| **Find ROM patches from SeerrNG.**                                                             | **No.** No patch search.                                                                                                                                       |
+| **Extra limits on plugins.** File access is restricted as well as system calls.                | **Partly.** Plugins run with system-call filtering. ROMarrNG also restricts which files they can reach.                                                        |
+| **Encrypted backups you can download.**                                                        | **Partly.** Stored data and backups can be encrypted. There is no separate encrypted download.                                                                 |
+| **A way to move over.**                                                                        | **Partly.** ROMarr 1.32.0 opened ROMarrNG 0.16.2's data. Settings and wanted games came across. The history of SeerrNG requests was dropped, so back up first. |
 
 ### What ROMarrNG is missing
 
