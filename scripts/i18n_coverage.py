@@ -115,6 +115,48 @@ def renderer_pages(source: str) -> tuple[dict[str, set[str]], set[str]]:
     return pages, settings
 
 
+def interface_source(package: Path) -> "InterfaceText":
+    """Every string the interface can show, ready for exact-text lookups.
+
+    Page markup lives in ui.py, but descriptions, settings help and plugin
+    labels come from API responses built all over the package.
+    """
+    files, literals = [], []
+    for path in sorted(package.rglob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        files.append(text)
+        # Adjacent literals are one string to Python but not to a text search.
+        literals.extend(node.value for node in ast.walk(ast.parse(text))
+                        if isinstance(node, ast.Constant) and isinstance(node.value, str))
+    for path in sorted(package.rglob("*.json")):
+        if "locales" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        files.append(text)
+        if path.parent.name == "themes":
+            literals.append(json.loads(text).get("description", ""))
+    return InterfaceText(files, literals)
+
+
+class InterfaceText:
+    """``key in text`` for normalised keys, cheap for whole literals."""
+
+    def __init__(self, files: list[str], literals: list[str]):
+        self.whole = {normalise_text(value) for value in literals}
+        joined = re.sub(r"'\s*\n\s*\+\s*'", "", "\n".join(files))
+        self.files = normalise_text(joined)
+        self.literals = "\n".join(self.whole)
+
+    def __contains__(self, key: str) -> bool:
+        return key in self.whole or key in self.files or key in self.literals
+
+
+def normalise_text(value: str) -> str:
+    """Compare interface text regardless of escapes, entities and wrapping."""
+    value = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), html.unescape(value))
+    return " ".join(value.replace(r"\'", "'").split())
+
+
 def build_report(ui_path: Path, locale_dir: Path) -> tuple[dict, dict]:
     """Return deterministic page-level and per-locale counts plus fallbacks."""
     ui = ui_path.read_text(encoding="utf-8").replace(r"\u2014", "\u2014")
@@ -122,15 +164,9 @@ def build_report(ui_path: Path, locale_dir: Path) -> tuple[dict, dict]:
     source = read_catalog(locale_dir / "en.json")
     # Validate exact text from renderer templates, the stable catalog, and
     # backend responses shown in the interface.
-    sources = [ui]
-    for name in ("ui-labels.json", "app.py", "capabilities.py", "capabilities_builtin.json", "targets/ui_page.py"):
-        path = ui_path.parent / name
-        if path.is_file():
-            sources.append(path.read_text(encoding="utf-8"))
-    validation_source = "\n".join(sources)
-    decoded = html.unescape(validation_source).replace(r"\'", "'")
+    validation_source = interface_source(ui_path.parent)
     for key, val in source.items():
-        if key != val or (key not in validation_source and key not in decoded):
+        if key != val or normalise_text(key) not in validation_source:
             raise ValueError(f"en.json: key is not an exact UI string: {key!r}")
     locales = {}
     for path in sorted(locale_dir.glob("*.json")):

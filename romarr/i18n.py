@@ -24,6 +24,8 @@ _CODE = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$")
 ALIASES = {"no": "nb", "nn": "nb", "in": "id", "iw": "he"}
 # Chinese tags written in Traditional characters.
 _TRADITIONAL = ("zh-hant", "zh-tw", "zh-hk", "zh-mo")
+# The interface-language selector's tags that these files name differently.
+_SELECTOR = {"zh-hans": "zh", "pt-br": "pt", "pt-pt": "pt", "es-419": "es", "fr-ca": "fr"}
 
 
 @lru_cache(maxsize=1)
@@ -88,6 +90,8 @@ def choose(requested: str = "", setting: str = "", accept_language: str = "") ->
     have = languages()
     for code in (requested, setting):
         code = str(code or "").strip().lower()
+        if code not in have:
+            code = _SELECTOR.get(code, code)
         if code in have:
             return code
     return from_accept_language(accept_language)

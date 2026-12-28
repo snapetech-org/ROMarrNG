@@ -67,8 +67,8 @@ JS = '''\nRENDER.general=()=>'<button>Save</button>';
 def test_report_cli_supports_json_and_enforces_minimum():
     cmd = [sys.executable, str(coverage.ROOT / "scripts/i18n_coverage.py"),
            "--locale", "de", "--page", "general", "--json"]
-    good = subprocess.run(cmd, text=True, capture_output=True, check=True, timeout=10)
+    good = subprocess.run(cmd, text=True, capture_output=True, check=True, timeout=60)
     assert json.loads(good.stdout)["de"]["translated"] >= 50
     bad = subprocess.run(cmd + ["--min-translated", "10000"], text=True,
-                         capture_output=True, timeout=10)
+                         capture_output=True, timeout=60)
     assert bad.returncode == 1 and "fewer than" in bad.stderr

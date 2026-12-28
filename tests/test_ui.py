@@ -442,6 +442,8 @@ def test_interface_language_choice_survives_storage_failure_for_current_tab():
     harness = r"""
 let changeLanguage, syncLanguage;
 let storedLanguage = null;
+// the server-catalog translator reloads on a change; it is tested separately
+const loadI18n = () => {};
 let storageWritable = false;
 const selector = {
   value: "en",

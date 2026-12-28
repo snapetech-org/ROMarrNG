@@ -154,6 +154,7 @@ const $=selector=>nodes[selector]||(nodes[selector]={innerHTML:'',value:'',class
 const activePage='setup'; const document={querySelector:()=>null,querySelectorAll:selector=>selector==='[data-setup-mode]'?modes:[]};
 const j=async(url,options)=>{calls.push([url,options]);return url.endsWith('/status')?state:{ok:true};};
 const esc=x=>String(x??''); const fmt=x=>String(x); const toast=()=>{};
+const t=x=>x;
 const go=page=>calls.push(['go',page]);
 const editItem=()=>{};const addItem=()=>{};
 """

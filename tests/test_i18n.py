@@ -39,15 +39,11 @@ def test_every_sidebar_label_has_a_german_string():
 
 
 def test_every_catalog_key_is_text_the_ui_shows():
-    from html import unescape
     from pathlib import Path
     import romarr.capabilities
     import romarr.ui
-    # The capability directory's group, kind and status labels come from the
-    # API (romarr/capabilities.py) and are translated in the browser with t().
-    source = "\n".join(
-        Path(module.__file__).read_text(encoding="utf-8")
-        for module in (romarr.ui, romarr.capabilities)).replace("\\u2014", "\u2014")
+    from scripts import i18n_coverage as coverage
+    source = coverage.interface_source(Path(romarr.ui.__file__).parent)
     # Capability names are rendered from the directory data.
     capability_names = {row["name"] for row in romarr.capabilities.builtin_features()}
     for path in i18n.LOCALE_DIR.glob("*.json"):
@@ -56,10 +52,8 @@ def test_every_catalog_key_is_text_the_ui_shows():
             if key.startswith("_"):
                 continue
             assert isinstance(value, str) and value.strip(), (path.name, key)
-            # A literal apostrophe in a JS string is escaped in source, but
-            # the rendered text and its catalog key omit the backslash.
-            assert (key in capability_names or key in romarr.ui.UI_SOURCE_TO_ID or key in source
-                    or key in unescape(source).replace(r"\'", "'")), (
+            assert (key in capability_names or key in romarr.ui.UI_SOURCE_TO_ID
+                    or coverage.normalise_text(key) in source), (
                 f"{path.name}: {key!r} is not in the UI"
             )
 

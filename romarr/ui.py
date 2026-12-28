@@ -2140,20 +2140,30 @@ const applyTranslatedTemplates=(root,language)=>{
 };
 const applyTranslatedAttribute=(el,source,attribute,language)=>{
   const translated=isTranslated(source,language);
-  el.setAttribute(attribute,translateLabel(source,language));
+  const written=translatedAttributeOutputs.get(el)||{};
+  if(!translated&&el.getAttribute(attribute)!==written[attribute])return;
+  written[attribute]=translateLabel(source,language);
+  translatedAttributeOutputs.set(el,written);
+  el.setAttribute(attribute,written[attribute]);
   el.lang=translated?language:'en';
   el.dir=translated&&ROMarrI18n.isRTL(language,UI_CATALOG)?'rtl':'ltr';
 };
 const translatedTextSources=new WeakMap();
+const translatedTextOutputs=new WeakMap();
 const translatedAttributeSources=new WeakMap();
+const translatedAttributeOutputs=new WeakMap();
 const applyTranslatedTextNode=(node,language)=>{
   const parent=node.parentElement;
   if(!parent||parent.closest('script,style,textarea,input,select,[contenteditable="true"],[lang="und"],[data-i18n],[data-i18n-key]'))return;
   const original=translatedTextSources.get(node)||node.data.trim().replace(/\s+/g,' ');
   if(!hasLabel(original))return;
   translatedTextSources.set(node,original);
+  // Without a translation of its own, this translator only undoes its own work.
+  // Writing English over the other translator's text would ping-pong forever.
+  if(!isTranslated(original,language)&&node.data.trim()!==translatedTextOutputs.get(node))return;
   const leading=node.data.match(/^\s*/)?.[0]||'',trailing=node.data.match(/\s*$/)?.[0]||'';
   const value=leading+translateLabel(original,language)+trailing;
+  translatedTextOutputs.set(node,value.trim());
   if(node.data!==value)node.data=value;
   const translated=Boolean(isTranslated(original,language));
   parent.lang=translated?language:'en';
@@ -2531,14 +2541,21 @@ const t=s=>(I18N.strings&&I18N.strings[s])||s;
 // (table cells, tiles, game names) is never matched, and anything inside
 // [data-no-i18n] is left alone. The English is remembered, so switching
 // language, or back to English, re-translates in place.
-const I18N_TEXT='button,label,th,h1,h2,h3,h4,h5,summary,option,optgroup,legend,.help,.hint,.empty,.toast,.pill,.btn,.tab,.navgroup .group-title,.navlinks .nav .lbl,[data-i18n]';
+const I18N_TEXT='.desc,.by,.thm-lbl,.chip,.dim,.muted,.panel-note,.empty-cat,.empty span,.theme-tags span,.bg-range span,a.nav span,.foot span,.field div,label.check span,.status-metrics span,.status-playback-metrics span,.update-comparison span,p,li,a,b,strong,em,small,button,label,th,h1,h2,h3,h4,h5,summary,option,optgroup,legend,.help,.hint,.empty,.toast,.pill,.btn,.tab,.navgroup .group-title,.navlinks .nav .lbl,[data-i18n]';
 const I18N_ATTRS=['placeholder','title','aria-label'];
 let I18N_SEEN=false;
+// Text the header's interface-language translator has translated is its own.
+// Two translators rewriting one node undo each other forever.
+function claimedByInterface(source){
+  return Boolean(source)&&Boolean(isTranslated(source,readInterfaceLanguage()));
+}
 function i18nNode(n){
+  if(claimedByInterface(translatedTextSources.get(n))||claimedByInterface(n.parentElement?.dataset.i18nKey)) return;
   const raw=n.nodeValue;
   if(n.__i18nOut!==raw){n.__i18nEn=raw.trim(); if(!n.__i18nEn) return;}
-  const en=n.__i18nEn, out=t(en);
-  if(out===en&&n.__i18nOut===undefined) return;
+  // Catalog keys hold single spaces; wrapped markup does not.
+  const en=n.__i18nEn, exact=t(en), out=exact===en?t(en.replace(/\s+/g,' ')):exact;
+  if((out===en||out===en.replace(/\s+/g,' '))&&n.__i18nOut===undefined) return;
   const next=raw.replace(raw.trim(),out);
   n.__i18nOut=next;
   if(next!==raw) n.nodeValue=next;
@@ -2549,6 +2566,7 @@ function i18nEl(el){
     for(const n of el.childNodes) if(n.nodeType===3) i18nNode(n);
   for(const a of I18N_ATTRS){
     if(!el.hasAttribute(a)) continue;
+    if(claimedByInterface(el.getAttribute('data-i18n-'+a))) continue;
     const memo=el.__i18nAttr||(el.__i18nAttr={}), cur=el.getAttribute(a);
     if(!memo[a]||memo[a].out!==cur) memo[a]={en:cur.trim()};
     const next=t(memo[a].en);
@@ -2587,6 +2605,8 @@ function watchI18n(){
   I18N_OBSERVER.observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 async function loadI18n(lang=''){
+  // the header's interface language wins over the server setting and the browser
+  if(!lang&&readInterfacePreference()!=='system') lang=readInterfaceLanguage();
   try{
     I18N=await j('/api/v1/i18n'+(lang?'?lang='+encodeURIComponent(lang):''));
   }catch(_){return;}
@@ -14196,10 +14216,10 @@ RENDER.setup=async()=>{
   if(mustChoose)SETUP.step=0;
   const selectedProfile=SETUP.mode==='organize'?'lite':'full';
   const shownProfile=profileName(selectedProfile);
-  const profileStatus='<p class="help"><b>Active: '+profileName(state.profile)+'</b>'
+  const profileStatus='<p class="help"><b>'+t('Active:')+' '+t(profileName(state.profile))+'</b>'
     +(profileLocked?' (profile set by server operator; automatic downloads can be changed separately).':'. A different profile takes effect only when you finish.')
     +'</p>';
-  const titles=['Start here','Your library','Downloads','Search sources','Optional extras','Your next step'];
+  const titles=['Start here','Your library','Downloads','Search sources','Optional extras','Your next step'].map(t);
   const order=SETUP.mode==='organize'?[0,1,4,5]:[0,1,2,3,4,5];
   const active=SETUP.step;
   const added=rows=>rows.length?'<ul style="padding-left:20px;margin:12px 0">'
@@ -18869,11 +18889,13 @@ async function refreshCounts(){
         try{localStorage.removeItem(INTERFACE_LANGUAGE_KEY);}catch(_){}
         activeInterfaceLanguage=null;
         applyInterfaceLanguage(browserInterfaceLanguage());
+        loadI18n();
         return;
       }
       try{localStorage.setItem(INTERFACE_LANGUAGE_KEY,preference);activeInterfaceLanguage=null;}
       catch(_){activeInterfaceLanguage=preference;}
       applyInterfaceLanguage(preference);
+      loadI18n();
     });
   }
   window.addEventListener('languagechange',()=>{

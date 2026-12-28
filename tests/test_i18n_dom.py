@@ -52,6 +52,10 @@ class El{
 }
 const body=new El('body');
 const document={body,documentElement:{lang:''}};
+// The header's own translator lives outside the slice under test.
+const translatedTextSources=new WeakMap();
+const isTranslated=()=>false;
+const readInterfaceLanguage=()=>'en';
 '''
 
 

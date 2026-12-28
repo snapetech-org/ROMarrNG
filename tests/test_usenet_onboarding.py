@@ -33,6 +33,7 @@ const $=selector=>nodes[selector]||(nodes[selector]={innerHTML:'',value:'',class
 const document={querySelector:()=>null,querySelectorAll:()=>[]};
 const j=async url=>{calls.push(url);return state;};
 const esc=x=>String(x??''),fmt=x=>String(x),toast=()=>{},go=()=>{};
+const t=x=>x;
 const editItem=(kind,item,afterSave)=>opened.push({kind,item,afterSave});
 const addItem=(kind,afterSave)=>opened.push({kind,afterSave});
 """
