@@ -21,6 +21,14 @@ runtime language dictionary.
 - Settings > General > Language overrides the browser; English is the final
   fallback.
 
+## The stable-key label catalog
+
+Sign-in pages and most of the app shell also use `romarr/ui-labels.json`
+(stable IDs, one entry per message). Pages carry only the English sources; the
+browser fetches `/ui-locale/<code>.json` when a language is selected. After
+editing it run `python scripts/check_localizations.py`. The 21 languages added
+there on 2026-12-28 are machine-drafted and `unverified`.
+
 ## Find and add missing strings
 
 ```sh

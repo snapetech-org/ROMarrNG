@@ -167,7 +167,39 @@
     }).join('');
   }
 
+  // Pages ship English sources only; each language is fetched once when chosen.
+  const loadedLocales = new WeakMap();
+  const needsFetch = (catalog, locale) => locale !== (catalog.baseLocale || 'en')
+    && !Object.values(catalog.messages)[0]?.translations?.[locale];
+
+  function isLocaleLoaded(catalog, locale) {
+    return !needsFetch(catalog, locale);
+  }
+
+  function loadLocale(catalog, locale) {
+    if (!needsFetch(catalog, locale)) return Promise.resolve(true);
+    let pending = loadedLocales.get(catalog);
+    if (!pending) loadedLocales.set(catalog, pending = new Map());
+    if (!pending.has(locale)) {
+      pending.set(locale, fetch('/ui-locale/' + encodeURIComponent(locale) + '.json')
+        .then(response => {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return response.json();
+        })
+        .then(values => {
+          for (const [key, value] of Object.entries(values)) {
+            if (catalog.messages[key]) catalog.messages[key].translations[locale] = value;
+          }
+          return true;
+        })
+        // English stays on screen; a later selection retries.
+        .catch(() => { pending.delete(locale); return false; }));
+    }
+    return pending.get(locale);
+  }
+
   root.ROMarrI18n = Object.freeze({
+    isLocaleLoaded, loadLocale,
     localeChain, resolveLocale, isRTL, lookup, translate, formatMessage,
     normalizeDigits, isolate,
   });

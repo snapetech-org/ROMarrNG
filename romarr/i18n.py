@@ -21,7 +21,9 @@ DEFAULT = "en"
 LOCALE_DIR = Path(__file__).with_name("locales")
 _CODE = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$")
 # Browser tags that mean a language ROMarr ships under another code.
-ALIASES = {"no": "nb", "nn": "nb", "in": "id"}
+ALIASES = {"no": "nb", "nn": "nb", "in": "id", "iw": "he"}
+# Chinese tags written in Traditional characters.
+_TRADITIONAL = ("zh-hant", "zh-tw", "zh-hk", "zh-mo")
 
 
 @lru_cache(maxsize=1)
@@ -75,7 +77,8 @@ def from_accept_language(header: str) -> str:
             ranked.append((-q, i, tag))
     for _, _, tag in sorted(ranked):
         base = tag.split("-")[0]
-        for candidate in (tag, base, ALIASES.get(base, "")):
+        traditional = "zh-hant" if tag.startswith(_TRADITIONAL) else ""
+        for candidate in (tag, traditional, base, ALIASES.get(base, "")):
             if candidate in have:
                 return candidate
     return DEFAULT

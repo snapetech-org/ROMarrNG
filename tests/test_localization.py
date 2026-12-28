@@ -24,6 +24,7 @@ from romarr.ui import (
     UI_SOURCE_TO_ID,
     link_page,
     login_page,
+    ui_locale_json,
     page,
     steam_result_page,
 )
@@ -43,11 +44,11 @@ def _message_forms(value: object) -> dict[str, str]:
 def test_catalog_is_stable_complete_and_marks_unfinished_locales() -> None:
     assert UI_CATALOG["schemaVersion"] == 3
     assert len(UI_CATALOG["locales"]) == 37
-    assert len(UI_AVAILABLE_LOCALES) == 15
+    assert len(UI_AVAILABLE_LOCALES) == 36
     assert UI_CATALOG["locales"]["es-419"]["status"] == "inherited"
     assert UI_CATALOG["locales"]["fr-CA"]["status"] == "inherited"
     assert sum(locale["status"] == "planned"
-               for locale in UI_CATALOG["locales"].values()) == 22
+               for locale in UI_CATALOG["locales"].values()) == 1
     assert len(UI_MESSAGES) == len(UI_SOURCE_TO_ID) == len(UI_LABELS)
     assert set(UI_CATALOG["availableLocales"]) == set(UI_AVAILABLE_LOCALES)
 
@@ -143,8 +144,8 @@ def test_localization_checker_accepts_repository_catalog() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert "12 directly translated locales" in result.stdout
-    assert "22 locales awaiting translation" in result.stdout
+    assert "33 directly translated locales" in result.stdout
+    assert "1 locales awaiting translation" in result.stdout
 
 
 def test_runtime_resolves_canonical_locale_tags_rtl_and_plural_messages() -> None:
@@ -221,7 +222,7 @@ class LocalizationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             temp_root = Path(directory)
             catalog = json.loads(json.dumps(UI_CATALOG))
-            locale = "it"
+            locale = "pt"
             key = UI_SOURCE_TO_ID["Use browser settings"]
             entry = catalog["messages"][key]
             entry["translations"][locale] = "Usa le impostazioni del browser"
@@ -360,7 +361,7 @@ class LocalizationTests(unittest.TestCase):
             review.apply_review_bundle(
                 stale_catalog, {**bundle, "messages": [row]}, "Reviewer", "2026-10-29"
             )
-        self.assertNotIn("it", catalog["messages"][key]["translations"])
+        self.assertNotIn("pt", catalog["messages"][key]["translations"])
 
         stale_source_catalog = json.loads(json.dumps(catalog))
         source_entry = stale_source_catalog["messages"][key]
@@ -459,7 +460,7 @@ class LocalizationTests(unittest.TestCase):
             review.CATALOG_PATH = catalog_path
 
             with patch.object(sys, "argv", [
-                "localization_review.py", "export", "--locale", "it",
+                "localization_review.py", "export", "--locale", "pt",
                 "--output", str(bundle_path),
             ]), redirect_stdout(io.StringIO()):
                 self.assertEqual(review.main(), 0)
@@ -485,10 +486,19 @@ class LocalizationTests(unittest.TestCase):
             ]), redirect_stdout(io.StringIO()):
                 self.assertEqual(review.main(), 0)
             applied = json.loads(catalog_path.read_text(encoding="utf-8"))
-            self.assertEqual(applied["locales"]["it"]["status"], "draft")
-            self.assertNotIn("it", applied["availableLocales"])
+            self.assertEqual(applied["locales"]["pt"]["status"], "draft")
+            self.assertNotIn("pt", applied["availableLocales"])
             imported = next(
                 item for item in applied["messages"].values()
-                if item["translations"].get("it") == "Traduzione di prova"
+                if item["translations"].get("pt") == "Traduzione di prova"
             )
-            self.assertEqual(imported["translationStatus"]["it"], "reviewed")
+            self.assertEqual(imported["translationStatus"]["pt"], "reviewed")
+
+
+def test_pages_fetch_translations_one_language_at_a_time() -> None:
+    assert '"translations":{}' in login_page(claimed=False)
+    polish = json.loads(ui_locale_json("pl"))
+    assert set(polish) == set(UI_MESSAGES)
+    assert ui_locale_json("es-419") != "{}"
+    assert ui_locale_json("en") is None
+    assert ui_locale_json("../ui-labels") is None

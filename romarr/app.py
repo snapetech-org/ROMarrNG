@@ -197,6 +197,7 @@ from .store import (DEFAULT_SETTINGS, Event, QueueItem, SeerrRequest, Store,
 from .ui import favicon_svg as ui_favicon_svg
 from .ui import web_manifest, service_worker, app_icon
 from .ui import page as ui_page
+from .ui import ui_locale_json
 from .ui import link_page as ui_link_page
 from .ui import login_page as ui_login_page
 from .ui import steam_result_page as ui_steam_result_page
@@ -18865,6 +18866,8 @@ def make_handler(service: ROMarr):
                     or path in ("/favicon.ico", "/favicon.svg", "/manifest.webmanifest",
                                 "/service-worker.js", "/app-icon-192.png", "/app-icon-512.png")
                     or is_portal_asset(path)
+                    # Interface text, needed by the sign-in page itself.
+                    or (path.startswith("/ui-locale/") and path.endswith(".json"))
                     or path.startswith("/netplay/invite/")
                     or path.startswith("/sso/OID/redirect/")
                     or path.startswith("/sso/OID/Auth/")
@@ -18990,6 +18993,13 @@ def make_handler(service: ROMarr):
             if route.path in ("/app-icon-192.png", "/app-icon-512.png"):
                 size = 192 if route.path == "/app-icon-192.png" else 512
                 return self._send(200, app_icon(size), "image/png")
+            if route.path.startswith("/ui-locale/") and route.path.endswith(".json"):
+                # Interface text only, and the sign-in page needs it too.
+                body = ui_locale_json(route.path[len("/ui-locale/"):-len(".json")])
+                if body is None:
+                    return self._send(404, b"not found", "text/plain; charset=utf-8")
+                return self._send(200, body.encode("utf-8"),
+                                  "application/json; charset=utf-8")
             if route.path == "/link":
                 # Served before the sign-in check on purpose, and without
                 # consulting anything: the visitor is a stranger holding a

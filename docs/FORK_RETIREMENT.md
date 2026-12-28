@@ -43,18 +43,21 @@ ROMarr has added 128 commits since.
 
 ## Languages
 
-The two are level. Both offer English and the same 24 other languages.
+ROMarrNG offers English and 35 other languages. ROMarr offers English and 24.
 
 | December 28, 2026         | ROMarr | ROMarrNG |
 | ------------------------- | ------ | -------- |
-| English messages          | 931    | 926      |
-| Languages besides English | 24     | 24       |
+| English messages          | 929    | 924      |
+| Languages besides English | 24     | 35       |
 | German                    | 95%    | 98%      |
-| Typical (median) language | 62%    | 61%      |
-| Lowest                    | 59%    | 58%      |
+| Typical (median) language | 62%    | 100%      |
+| Lowest                    | 59%    | 96%      |
 
-A message counts as translated when it exists and differs from the English.
-Languages are not a reason to keep this fork.
+A message counts as translated when it exists and differs from the English. The
+second, larger set of interface labels (1,369 messages) covers 35 languages in
+ROMarrNG and is not part of this table. The translations added on 2026-12-28 are
+machine-drafted and not reviewed by native speakers. Parts of the interface, such
+as the setup guide, are still English in every language.
 
 ## Keeping this page current
 

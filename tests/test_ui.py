@@ -142,7 +142,9 @@ def test_interface_catalog_covers_every_locale_and_placeholder():
     locales = set(re.findall(r'<option value="([^"]+)"', selector.group(1))) - {"en", "system"}
     assert locales == {
         "es", "es-419", "zh-Hans", "hi", "de", "ja", "fr", "fr-CA", "pt-BR", "ar",
-        "ko", "zh-Hant", "vi", "id",
+        "ko", "zh-Hant", "vi", "id", "az", "bg", "bn", "cs", "da", "fa", "he",
+        "hu", "it", "kk", "ms", "nb", "nl", "pl", "pt-PT", "ru", "sv", "th",
+        "tr", "uk", "uz",
     }
     assert "typeof value==='string'&&value?value:source" in html
 

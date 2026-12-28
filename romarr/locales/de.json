@@ -922,5 +922,7 @@
   "SeerrNG provider key": "SeerrNG-Anbieterschlüssel",
   "Switch updates folder": "Ordner für Switch-Updates",
   "Switch DLC folder": "Ordner für Switch-DLC",
-  "Automatically identify games and artwork": "Spiele und Bilder automatisch erkennen"
+  "Automatically identify games and artwork": "Spiele und Bilder automatisch erkennen",
+  "Select all": "Alle auswählen",
+  "Select none": "Auswahl aufheben"
 }

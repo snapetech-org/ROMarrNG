@@ -35,7 +35,12 @@ from pathlib import Path
 UI_CATALOG = json.loads(Path(__file__).with_name("ui-labels.json").read_text(encoding="utf-8"))
 if UI_CATALOG.get("schemaVersion") != 3:
     raise ValueError("ROMarrNG UI translation catalog must use stable-key schema v3")
-UI_CATALOG_JSON = (json.dumps(UI_CATALOG, ensure_ascii=False, separators=(",", ":"))
+# Pages carry the English sources only; each language is fetched when selected
+# (ui_locale_json), so the page does not grow with the number of languages.
+_PAGE_CATALOG = {**UI_CATALOG, "messages": {
+    key: {"source": message["source"], "translations": {}}
+    for key, message in UI_CATALOG["messages"].items()}}
+UI_CATALOG_JSON = (json.dumps(_PAGE_CATALOG, ensure_ascii=False, separators=(",", ":"))
                    .replace("<", "\\u003c").replace(">", "\\u003e")
                    .replace("&", "\\u0026").replace("\u2028", "\\u2028")
                    .replace("\u2029", "\\u2029"))
@@ -1636,6 +1641,16 @@ THEME_BOOT = r"""
     "THEME_FRESH_DEFAULT", json.dumps(ui_themes.fresh_default()))
 
 
+def ui_locale_json(code: str) -> str | None:
+    """One selectable language as {stable id: translation}, or None."""
+    if code not in UI_AVAILABLE_LOCALES or code == "en":
+        return None
+    values = {key: UI_LABELS[message["source"]][code]
+              for key, message in UI_MESSAGES.items()
+              if code in UI_LABELS[message["source"]]}
+    return json.dumps(values, ensure_ascii=False, separators=(",", ":"))
+
+
 def _theme_control_html() -> str:
     """Appearance preferences, with native radio presets when JS is disabled."""
     swatches = ''.join(
@@ -2250,6 +2265,10 @@ function enhanceFormLabels(root=document.body){
   }
 }
 const applyInterfaceLanguage=(language=readInterfaceLanguage())=>{
+  if(!ROMarrI18n.isLocaleLoaded(UI_CATALOG,language))
+    ROMarrI18n.loadLocale(UI_CATALOG,language).then(loaded=>{
+      if(loaded&&readInterfaceLanguage()===language)applyInterfaceLanguage(language);
+    });
   document.documentElement.lang=language;
   document.documentElement.dir=ROMarrI18n.isRTL(language,UI_CATALOG)?'rtl':'ltr';
   applyTranslatedLabels(document,language);
@@ -2572,6 +2591,7 @@ async function loadI18n(lang=''){
     I18N=await j('/api/v1/i18n'+(lang?'?lang='+encodeURIComponent(lang):''));
   }catch(_){return;}
   document.documentElement.lang=I18N.language||'en';
+  if(['ar','fa','he'].includes(I18N.language))document.documentElement.dir='rtl';
   applyI18n();
   watchI18n();
 }
@@ -19868,15 +19888,16 @@ const sources=new WeakMap();
 const text=(node)=>{const parent=node.parentElement;if(!parent||parent.closest('script,style,textarea,input,select,code,[contenteditable="true"],[lang="und"],[data-i18n],[data-i18n-key]'))return;const source=sources.get(node)||node.data.replace(/\s+/g,' ').trim();if(!has(source))return;sources.set(node,source);const left=node.data.match(/^\s*/)?.[0]||'',right=node.data.match(/\s*$/)?.[0]||'',value=left+translate(source)+right;if(value!==node.data)node.data=value;parent.lang=localized(source)?active:'en';parent.dir=localized(source)&&core.isRTL(active,catalog)?'rtl':'ltr'};
 const tree=root=>{if(root.nodeType===Node.TEXT_NODE){text(root);return}const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);while(walker.nextNode())text(walker.currentNode)};
 const apply=()=>{document.documentElement.lang=active;document.documentElement.dir=core.isRTL(active,catalog)?'rtl':'ltr';document.querySelectorAll('[data-i18n],[data-i18n-key]').forEach(el=>{const source=el.dataset.i18nKey||el.dataset.i18n,done=localized(source);el.textContent=translate(source);el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{const source=el.dataset.i18nPlaceholder,done=localized(source);el.placeholder=translate(source);el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});for(const [marker,attribute] of [['data-i18n-aria-label','aria-label'],['data-i18n-title','title']])document.querySelectorAll('['+marker+']').forEach(el=>{const source=el.getAttribute(marker),done=localized(source);el.setAttribute(attribute,translate(source));el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});tree(document.body);const selector=document.querySelector('#public-language-select');if(selector)selector.value=preference();document.title=translate(document.body.dataset.title||'ROMarr')+' · ROMarr'};
-const picker=document.querySelector('#public-language-select');if(picker){picker.innerHTML='<option value="system" data-i18n-key="ui.use-browser-settings.02d22d3f39">Use browser settings</option>'+languages.map(([code,name])=>'<option value="'+code+'" lang="'+code+'" dir="'+(core.isRTL(code,catalog)?'rtl':'ltr')+'">'+name+'</option>').join('');picker.value=preference();picker.addEventListener('change',()=>{try{if(picker.value==='system')localStorage.removeItem(key);else localStorage.setItem(key,picker.value)}catch(_){}active=picker.value==='system'?detect():picker.value;apply()})}
+const picker=document.querySelector('#public-language-select');if(picker){picker.innerHTML='<option value="system" data-i18n-key="ui.use-browser-settings.02d22d3f39">Use browser settings</option>'+languages.map(([code,name])=>'<option value="'+code+'" lang="'+code+'" dir="'+(core.isRTL(code,catalog)?'rtl':'ltr')+'">'+name+'</option>').join('');picker.value=preference();picker.addEventListener('change',()=>{try{if(picker.value==='system')localStorage.removeItem(key);else localStorage.setItem(key,picker.value)}catch(_){}active=picker.value==='system'?detect():picker.value;show()})}
 const api=Object.assign({},core,{translate,message,messageInfo,has,apply,
   isRTLForLocale:locale=>core.isRTL(locale,catalog)});
 Object.defineProperty(api,'language',{get:()=>active});
 window.ROMarrI18n=api;
-apply();
+const show=()=>{apply();if(!core.isLocaleLoaded(catalog,active))core.loadLocale(catalog,active).then(loaded=>{if(loaded)apply()})};
+show();
 new MutationObserver(records=>{for(const record of records){if(record.type==='characterData')text(record.target);for(const node of record.addedNodes)tree(node)}}).observe(document.body,{subtree:true,childList:true,characterData:true});
-window.addEventListener('languagechange',()=>{if(preference()==='system'){active=detect();apply()}});
-window.addEventListener('storage',event=>{if(event.key!==key&&event.key!==null)return;active=preference()==='system'?detect():preference();apply()});
+window.addEventListener('languagechange',()=>{if(preference()==='system'){active=detect();show()}});
+window.addEventListener('storage',event=>{if(event.key!==key&&event.key!==null)return;active=preference()==='system'?detect():preference();show()});
 })()
 """.replace("__UI_CATALOG__", UI_CATALOG_JSON)
 
