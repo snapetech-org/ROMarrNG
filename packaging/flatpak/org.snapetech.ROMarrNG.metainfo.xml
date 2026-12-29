@@ -87,6 +87,21 @@
   </keywords>
 
   <releases>
+    <release version="0.17.0" date="2026-12-29">
+      <url type="details">https://github.com/snapetech-org/ROMarrNG/releases/tag/v0.17.0</url>
+      <description>
+        <ul>
+          <li>Import Xbox 360 Games on Demand, XBLA, XEX, and multi-disc sets. Folder imports preserve each game's internal layout, and folder libraries show game covers and include additional console layouts.</li>
+          <li>Use Gopeed, JDownloader, and pyLoad alongside the plugin-first downloader system. Search results can keep localized titles and plugin platform hints, and the queue reports progress across clients.</li>
+          <li>Store application state in MariaDB or PostgreSQL with TLS, and keep committed settings when a database write loses its response. OIDC token verification, plugin payload checks, bounded archive expansion, and integration downloads receive upstream hardening adapted to ROMarrNG.</li>
+          <li>Use expanded setup guidance, additional emulator targets, bulk queue and wanted actions, and seasonal themes.</li>
+          <li>Connect to RomM 5.5.2 or newer. The compatibility contract covers library, file-download, and soundtrack operations.</li>
+          <li>Install from source with Python 3.12 or newer, matching the current ROM Hub requirement.</li>
+          <li>System Health scans every configured library folder, reports incomplete coverage, logs timed operation outcomes, and gives clearer setup, storage, and portable-backup checks. Support bundles handle overlapping and encoded credentials and omit sensitive sections when redaction context is unavailable.</li>
+          <li>RetroAchievements compatibility checks supported hashes and provides repair, revision, and patch workflows with bounded downloads and safer replacement cleanup. Slow patch reads stop at the overall deadline; incomplete title lookups are marked skipped, and platform changes clear stale picked hashes.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.16.2" date="2026-12-22">
       <url type="details">https://github.com/snapetech-org/ROMarrNG/releases/tag/v0.16.2</url>
       <description>
