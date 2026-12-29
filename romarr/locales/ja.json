@@ -2758,7 +2758,6 @@
   "Play status": "プレイ状況",
   "Matched by name or ZIP metadata. ROMarr has not verified the file contents.": "名前またはZIPのメタデータで照合しました。ROMarrはファイルの内容を検証していません。",
   "Platforms (comma separated, for \"Only the platforms I name\")": "プラットフォーム（「指定したプラットフォームのみ」を選んだ場合、カンマ区切りで入力）",
-  "Choose a saved list": "保存済みリストを選択",
   "Source ROM Library Folder": "コピー元のROMライブラリフォルダー",
   "Keep existing": "既存の項目を保持",
   "What happened this session": "このセッションの実行結果",

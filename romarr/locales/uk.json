@@ -2755,7 +2755,6 @@
   "Play status": "Статус проходження",
   "Matched by name or ZIP metadata. ROMarr has not verified the file contents.": "Збіг визначено за назвою або метаданими ZIP. ROMarr не перевіряв вміст файлу.",
   "Platforms (comma separated, for \"Only the platforms I name\")": "Платформи (через кому, для параметра «Лише вказані мною платформи»)",
-  "Choose a saved list": "Виберіть збережений список",
   "Source ROM Library Folder": "Папка вихідної бібліотеки ROM",
   "Keep existing": "Зберегти наявне",
   "What happened this session": "Що відбулося за цей сеанс",

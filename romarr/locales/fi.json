@@ -2764,7 +2764,6 @@
   "Play status": "Pelaamisen tila",
   "Matched by name or ZIP metadata. ROMarr has not verified the file contents.": "Vastaavuus perustuu nimeen tai ZIP-tiedoston metatietoihin. ROMarr ei ole tarkistanut tiedoston sisältöä.",
   "Platforms (comma separated, for \"Only the platforms I name\")": "Alustat (pilkuilla eroteltuina, kun valittuna on ”Vain nimeämäni alustat”)",
-  "Choose a saved list": "Valitse tallennettu lista",
   "Source ROM Library Folder": "ROM-kirjaston lähdekansio",
   "Keep existing": "Säilytä nykyiset",
   "What happened this session": "Tämän istunnon tapahtumat",

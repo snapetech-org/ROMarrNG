@@ -2758,7 +2758,6 @@
   "Play status": "플레이 상태",
   "Matched by name or ZIP metadata. ROMarr has not verified the file contents.": "이름 또는 ZIP 메타데이터로 일치 여부를 판단했습니다. ROMarr는 파일 내용을 검증하지 않았습니다.",
   "Platforms (comma separated, for \"Only the platforms I name\")": "플랫폼(쉼표로 구분, \"지정한 플랫폼만\" 선택 시)",
-  "Choose a saved list": "저장된 목록 선택",
   "Source ROM Library Folder": "원본 ROM 라이브러리 폴더",
   "Keep existing": "기존 항목 유지",
   "What happened this session": "이번 세션의 활동 내역",

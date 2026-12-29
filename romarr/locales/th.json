@@ -2750,7 +2750,6 @@
   "Play status": "สถานะการเล่น",
   "Matched by name or ZIP metadata. ROMarr has not verified the file contents.": "จับคู่จากชื่อหรือเมตาดาต้าของ ZIP โดย ROMarr ยังไม่ได้ตรวจสอบเนื้อหาไฟล์",
   "Platforms (comma separated, for \"Only the platforms I name\")": "แพลตฟอร์ม (คั่นด้วยจุลภาค สำหรับตัวเลือก \"เฉพาะแพลตฟอร์มที่ฉันระบุ\")",
-  "Choose a saved list": "เลือกรายการที่บันทึกไว้",
   "Source ROM Library Folder": "โฟลเดอร์ต้นทางของคลัง ROM",
   "Keep existing": "คงของเดิมไว้",
   "What happened this session": "สิ่งที่เกิดขึ้นในเซสชันนี้",
