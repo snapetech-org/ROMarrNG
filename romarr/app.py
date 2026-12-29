@@ -5523,9 +5523,10 @@ class ROMarr:
             terms.extend(search_spellings(alias))
         terms = list(dict.fromkeys(terms))
 
-        # The first Hub request starts immediately; leave one source-term slot
-        # queued so an earlier indexer refusal can keep that later term out.
-        pool_size = min(12, max(4, len(terms) * max(1, len(sources)) + len(named)))
+        # Keep one source-term task queued behind the Hub and first source
+        # calls. This lets a fast indexer refusal update backoff before its
+        # later term starts, while calls already in flight still overlap.
+        pool_size = min(12, max(3, len(terms) * max(1, len(sources)) + len(named) - 1))
         with ThreadPoolExecutor(max_workers=pool_size) as pool:
             hub_search = pool.submit(timed_hub)
             privacy = {}

@@ -144,11 +144,12 @@ def test_both_terms_failing_at_once_count_once(tmp_path):
 
 
 def test_the_second_term_is_not_sent_after_the_first_failed(tmp_path):
-    """Once one term has failed on an indexer, the other term of that search skips it."""
+    """A queued term skips the indexer once an earlier term has failed."""
     noted = threading.Event()
+    hub_released = threading.Event()
 
     class SlowProwlarr:
-        """Prowlarr, searched first: holds the second term until the first was counted."""
+        """Hold Prowlarr's second term until the direct failure is counted."""
 
         def search(self, term, *, limit=100):
             if term != "Super Metroid":
@@ -158,11 +159,15 @@ def test_the_second_term_is_not_sent_after_the_first_failed(tmp_path):
     service = _romarr(tmp_path)
     service.prowlarr = SlowProwlarr()
     service.indexers = [_Failing("Direct", _http_error(503))]
+    # Keep one executor slot occupied so the direct alternate term is truly
+    # queued while the first direct request records its failure.
+    service._hub_releases = lambda *args: (hub_released.wait(5) and []) or []
     original = service._note_indexer_search
 
     def note(*args, **kw):
         original(*args, **kw)
         noted.set()
+        hub_released.set()
 
     service._note_indexer_search = note
     service._search_releases("Super Metroid", _Platform())
