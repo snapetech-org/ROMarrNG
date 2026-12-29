@@ -3580,7 +3580,12 @@ const pluginDashboard=async(slug,onBack)=>{
     updBtn.disabled=true; updBtn.textContent='Updating…';
     const r=await fetch('/api/v1/hub/plugin/update-all',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({slug})}).then(x=>x.json()).catch(()=>({}));
-    toast(r.ok?(d.name+' updated'):(r.error||'Update could not complete'));
+    if(r.ok){
+      const didUpdate=Array.isArray(r.updated)&&r.updated.includes(slug);
+      toast(didUpdate?(d.name+' updated'):(r.message||(d.name+' is already up to date.')));
+    }else{
+      toast(r.error||'Update could not complete');
+    }
     reopen();
   };
   const remBtn=$('#pd-remove');
@@ -4232,7 +4237,12 @@ RENDER.hub=async()=>{
       updAll.disabled=true; updAll.textContent='Updating…';
       const r=await fetch('/api/v1/hub/plugin/update-all',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
         .then(x=>x.json()).catch(()=>({ok:false,error:'Could not update plugins'}));
-      toast(r.ok?'Updated installed plugins':(r.error||'Some plugins could not be updated'));
+      if(r.ok){
+        const n=Array.isArray(r.updated)?r.updated.length:0;
+        toast(r.message||(n?'Updated installed plugins':'No plugin updates found.'));
+      }else{
+        toast(r.error||'Some plugins could not be updated');
+      }
       hs=await j('/api/v1/hub/status').catch(()=>hs);
       render(await load());
     };
@@ -4672,13 +4682,13 @@ RENDER.hub=async()=>{
       const slug=b.dataset.slug, action=b.dataset.act;
       if(action==='uninstall'&&!confirm('Uninstall plugin "'+slug+'"?')) return;
       b.disabled=true; b.textContent='Working…'; actionError=null;
+      let result={};
       try{
         const endpoint=(action==='update-all'||action==='update-one')?'/api/v1/hub/plugin/update-all':'/api/v1/hub/plugin';
         const reqBody=action==='update-all'?{}:(action==='update-one'?{slug}:{slug,action});
         const r=await fetch(endpoint,{method:'POST',
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify(reqBody)});
-        let result={};
         try{result=await r.json();}catch(_){result={};}
         if(!r.ok||result.ok!==true){
           actionError=result.error||result.reason||{
@@ -4693,8 +4703,14 @@ RENDER.hub=async()=>{
       hs=await j('/api/v1/hub/status').catch(()=>hs);
       if(!actionError) refreshDownloadPolicy();
       if(action==='repair'&&!actionError) toast('Plugin repaired.');
-      if(action==='update-one'&&!actionError) toast('Updated '+slug+'.');
-      if(action==='update-all'&&!actionError) toast('Plugins updated.');
+      if(action==='update-one'&&!actionError){
+        const didUpdate=Array.isArray(result.updated)&&result.updated.includes(slug);
+        toast(didUpdate?('Updated '+slug+'.'):(result.message||(slug+' is already up to date.')));
+      }
+      if(action==='update-all'&&!actionError){
+        const n=Array.isArray(result.updated)?result.updated.length:0;
+        toast(result.message||(n?'Plugins updated.':'No plugin updates found.'));
+      }
       if(action==='uninstall'&&!actionError) toast('Uninstalled '+slug+'.');
       if(action==='install'&&!actionError){
         toast('Installed. Here is what it does and how to set it up.');
@@ -4868,24 +4884,8 @@ RENDER.library=async()=>{
     if(!list||!list.length) return '';
     return `<select data-lf="${key}" aria-label="${esc(label)}" style="padding:4px 8px;font-size:12px">
       <option value="">${label}</option>
-    const tip=part&&mixed
-      ? ['Loaded {cached} of {total} so far — on disk: {disk} · catalogued elsewhere: {catalogued}',
-         {cached:fmt(x.cached),total:fmt(x.count),disk:fmt(disk),catalogued:fmt(cat)}]
-      : part
-        ? ['Loaded {cached} of {total} so far',{cached:fmt(x.cached),total:fmt(x.count)}]
-        : mixed
-          ? ['On disk: {disk} · Catalogued elsewhere: {catalogued}',
-             {disk:fmt(disk),catalogued:fmt(cat)}]
-          : null;
-    const tipAttrs=tip
-      ? ` title="${esc(translateTemplate(tip[0],tip[1],readInterfaceLanguage()))}"
-          data-i18n-title-template-key="${esc(stableLocalizationKey(tip[0])||tip[0])}"
-          data-i18n-title-values="${esc(JSON.stringify(tip[1]))}"`
-      : '';
-    return `<button class="btn ${activePlatform===x.platform?'':'ghost'}" data-plat="${esc(x.platform)}"
-      style="padding:4px 10px;font-size:12px"${tipAttrs}>${esc(x.platform)}
-      <span style="color:var(--dim)">${part?fmt(x.cached)+'/'+fmt(x.count):fmt(x.count)}</span>
-      ${mixed?`<span style="color:var(--dim);font-size:11px">${interfaceTemplateMarkup('ui.count-here.ad5e58f564',{count:fmt(disk)})}</span>`:''}</button>`;
+      ${list.map(x=>`<option value="${esc(x.value)}"${(key==='platform'?activePlatform:LIB[key])===x.value?' selected':''}
+        >${esc(fmt?fmt(x.value):x.value)}${x.count===undefined?'':' ('+num(x.count)+')'}</option>`).join('')}
     </select>`;
   };
   const coverage=f.identified&&d.grand_total

@@ -296,7 +296,7 @@ def test_backend_explanations_and_validation_errors_reach_localized_sinks():
     assert 'f"excluded by release profile ({term!r})"' in profiles
     assert 'f"missing a required term ({term!r})"' in profiles
     assert 'f"unknown platform: {platform_name!r}"' in app
-    assert 'f"no {platform.name} ROM found; candidate count: {len(candidates)}."' in library
+    assert 'f"no {platform.name} ROM found; candidate count: {len(candidates)}"' in library
     assert 'f"two files in this download are both called {name!r}' in library
 
 
