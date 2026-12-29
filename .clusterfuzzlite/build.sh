@@ -1,9 +1,12 @@
 #!/bin/bash -eu
-# Compile every fuzz/fuzz_*.py target into a standalone fuzzer. The targets only
-# import ROMarr modules from the checkout (no third-party packages), so nothing
-# is installed here. Seed inputs live in fuzz/seeds/<target>/ as text; the ZIP
-# seed is generated here so the repository carries no binary files.
+# Compile every fuzz/fuzz_*.py target into a standalone fuzzer. Some ROMarr
+# imports pull in runtime packages such as requests, so install the complete
+# hash-locked fuzzer dependency set before PyInstaller freezes each target.
+# Seed inputs live in fuzz/seeds/<target>/ as text; the ZIP seed is generated
+# here so the repository carries no binary files.
 cd "$SRC/romarr"
+python3 -m pip install --isolated --no-cache-dir --index-url https://pypi.org/simple \
+  --require-hashes --only-binary=:all: -r fuzz/requirements.txt
 python3 - <<'PY'
 import os, pathlib, zipfile
 out = pathlib.Path(os.environ["OUT"])

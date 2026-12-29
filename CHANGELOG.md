@@ -30,7 +30,7 @@
 
 ### Build and dependency updates
 
-- **CI and containers:** Fixes the standard Docker image's ROM Hub build-lock path, refreshes the pinned ClusterFuzzLite Python builder with the current fuzz dependency lock, allows the evidence test runner up to 40 minutes for the full test suite, restores the Apple build and test workflow, corrects Android plugin target-cache preparation and emulator image selection, and scopes release-tag coverage to ROMarrNG after upstream history is merged.
+- **CI and containers:** Fixes the standard Docker image's ROM Hub build-lock path, refreshes the pinned ClusterFuzzLite Python builder and installs the hash-locked fuzz dependencies before packaging targets, allows the evidence test runner up to 40 minutes for the full test suite, restores the Apple build and test workflow, corrects Android plugin target-cache preparation and emulator image selection, and scopes release-tag coverage to ROMarrNG after upstream history is merged.
 - **Runtime:** Requires Python 3.12 or newer for native source installs to match the current ROM Hub, refreshes HTTPX to 0.29.0 and Playwright to 1.66.1 across the runtime lock sets, and compiles Android against API 37 for its current AndroidX dependency.
 
 Upstream ROMarr contributors suggested or contributed these changes to that project; ROMarrNG independently adapted and verified them for this fork:
