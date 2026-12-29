@@ -5467,6 +5467,10 @@ class ROMarr:
                     return found
                 except Exception as err:
                     record_timing(label, int((time.monotonic() - t0) * 1000), 0)
+                    failure = f"{label}: {type(err).__name__}"
+                    with timing_lock:
+                        if failure not in source_failures:
+                            source_failures.append(failure)
                     log.warning("%s search failed for %r: %s", label, term,
                                 loggable_search_error(err))
                     if source is not prowlarr and isinstance(err, requests.RequestException):
@@ -5824,6 +5828,7 @@ class ROMarr:
                 # and the one release RetroAchievements supports. The hash check
                 # still decides what is imported.
                 pick = next((r for r in named if getattr(r, "download_url", "")
+                             and not getattr(r, "manual_only", "")
                              and r not in self.blocklist
                              and any(replacement.same_release(r.title, n) for n in wanted_names)), None)
             # Otherwise a plain release before one with extra bracketed tags:
@@ -5840,7 +5845,7 @@ class ROMarr:
                     external_request_id):
                 return {"ok": False, "cancelled": True}
             backing_off = len(releases) - len(available)
-            summary = f"No usable release was found. Checked results: {len(releases)}."
+            summary = f"No usable release was found. Checked results: {len(releases)}"
             detail = summary
             same = (len(available) - len(replacement.prefer_releases(available, replaced=replaced,
                                                                      names=())[1])) if replaced else 0
@@ -5866,6 +5871,7 @@ class ROMarr:
                     for row in waiting[:3]) + (" and more" if len(waiting) > 3 else "")
             if source_failures:
                 detail += " Search source failures: " + "; ".join(source_failures)
+            detail += "."
             item = QueueItem(game, platform.slug, "", 0, "failed",
                              detail,
                              external_request_id=external_request_id)
@@ -6653,7 +6659,7 @@ class ROMarr:
                             log.warning("interactive search prowlarr failed for %r: %s",
                                         spelling, loggable_search_error(err))
                     if len(failures) == len(spellings):
-                        p_err = failures[0]
+                        p_err = RuntimeError("all configured sources failed")
                     _SEARCH_REPORT.left_out = [
                         {"indexer": name, "seconds": max(1, round(waiting))}
                         for name, waiting in sorted((getattr(client, "left_out", None) or {}).items(),
@@ -6673,7 +6679,13 @@ class ROMarr:
                                 "found": len(h_rel)})
                 timings.sort(key=lambda x: -x["ms"])
                 if p_err is not None and not h_rel:
-                    raise p_err
+                    source_failures.append(f"prowlarr: {type(p_err).__name__}")
+                    failure = ("all configured sources failed"
+                               if str(p_err) == "all configured sources failed"
+                               else type(p_err).__name__)
+                    return {"error": f"search failed: {failure}",
+                            "game": game, "platform": None, "items": [],
+                            "source_failures": source_failures}
                 releases = p_rel + h_rel
                 if p_err is not None:
                     source_failures.append(f"prowlarr: {type(p_err).__name__}")
@@ -6687,7 +6699,9 @@ class ROMarr:
                 timings = list(getattr(self, "_last_search_timings", []) or [])
         except Exception as err:
             log.warning("interactive search failed for %r: %s", game, loggable_search_error(err))
-            return {"error": f"search failed: {type(err).__name__}",
+            failure = ("all configured sources failed"
+                       if str(err) == "all configured sources failed" else type(err).__name__)
+            return {"error": f"search failed: {failure}",
                     "game": game, "platform": platform.slug if platform else None,
                     "items": []}
         elapsed_ms = int((time.monotonic() - t_start) * 1000)
@@ -14034,7 +14048,7 @@ class ROMarr:
             raw = row["platform"]
             key = keys[raw]
             labels.setdefault(key, label(raw) or "unknown")
-            server_counts[key, row.get("library_id") or ""] += row["count"]
+            server_counts[key, row.get("library_id") or "default"] += row["count"]
         cached_counts, cached, on_disk = Counter(), Counter(), Counter()
         for game in snapshot:
             key = keys[game.platform]

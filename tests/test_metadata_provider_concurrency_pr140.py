@@ -631,7 +631,7 @@ def test_failed_provider_delete_preserves_saved_chain_and_revision(tmp_path, mon
     with loopback_api(service) as request, monkeypatch.context() as patch:
         patch.setattr(store_module.tempfile, "mkstemp", fail_create)
         with pytest.raises(PermissionError):
-            service.store.save()
+            service.store.save(raise_on_error=True)
         status, _ = request("/api/v1/metadataprovider/" + saved["id"], "DELETE")
         assert status == 500
         assert service.store.path.read_bytes() == original

@@ -2532,7 +2532,10 @@ def _sunshine_json_request(
     connection = http.client.HTTPSConnection(
         host, port=port, timeout=timeout, context=context)
     try:
-        connection.connect()
+        try:
+            connection.connect()
+        except ssl.SSLCertVerificationError as err:
+            raise _NoWayIn("Sunshine TLS verification failed") from err
         if expected:
             certificate = connection.sock.getpeercert(binary_form=True)
             actual = hashlib.sha256(certificate).hexdigest()
@@ -2548,7 +2551,7 @@ def _sunshine_json_request(
             raise RuntimeError("Sunshine response exceeded 1 MiB")
         if response.status in (401, 403):
             raise _NoWayIn(f"HTTP {response.status}: the credential was refused")
-        if response.status >= 400:
+        if response.status >= 300:
             raise RuntimeError(_error_sentence(response.status, raw[:400]))
         return json.loads(raw) if raw.strip() else {}
     finally:
@@ -2582,7 +2585,7 @@ def _sunshine_cert_json_request(host: str, port: int, path: str, method: str,
             raise RuntimeError("Sunshine response exceeded 1 MiB")
         if response.status in (401, 403):
             raise _NoWayIn(f"HTTP {response.status}: the credential was refused")
-        if response.status >= 400:
+        if response.status >= 300:
             raise RuntimeError(_error_sentence(response.status, raw[:400]))
         return json.loads(raw) if raw.strip() else {}
     except ssl.SSLCertVerificationError as exc:

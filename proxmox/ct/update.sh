@@ -79,9 +79,19 @@ fi
 curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 300 "https://github.com/${REPO}/archive/$REF.tar.gz" -o "$WORK/release.tar.gz"
 tar -xzf "$WORK/release.tar.gz" -C "$STAGE" --strip-components=1 --no-same-owner
 [[ -f "$STAGE/romarr/auth.py" && -f "$STAGE/requirements.lock" && -f "$STAGE/proxmox/install/configure-service.sh" ]]
+rom_hub_spec=""
+for pin_file in "$STAGE/locks/alpine-runtime.in" "$STAGE/Dockerfile"; do
+  [[ -f "$pin_file" ]] || continue
+  rom_hub_spec=$(sed '/^[[:space:]]*#/d' "$pin_file" | grep -om1 "rom-hub @ https[:]//[^\"[:space:]]*" || true)
+  [[ -n "$rom_hub_spec" ]] && break
+done
+if [[ -z "$rom_hub_spec" ]]; then
+  echo "No supported ROM Hub pin found in locks/alpine-runtime.in or Dockerfile." >&2
+  exit 1
+fi
 python3 -m venv "$STAGE/.venv"
 "$STAGE/.venv/bin/pip" install --require-hashes -r "$STAGE/requirements-build.lock"
-"$STAGE/.venv/bin/pip" install --no-build-isolation --require-hashes -r "$STAGE/requirements.lock"
+"$STAGE/.venv/bin/pip" install --no-build-isolation --require-hashes -r "$STAGE/requirements.lock" "$rom_hub_spec"
 (cd "$STAGE" && .venv/bin/python -c 'import romarr.app, rom_hub')
 if [[ "$REF" =~ ^v[0-9][A-Za-z0-9.+-]*$ ]]; then
   printf '__version__ = "%s"\n' "${REF#v}" > "$STAGE/romarr/_version.py"

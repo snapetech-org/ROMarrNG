@@ -482,7 +482,7 @@ def test_lxc_prepare_omits_rom_hub_on_python_311(tmp_path, monkeypatch):
 
 
 def test_proxmox_scripts_read_rom_hub_pin_from_locks_alpine_runtime(tmp_path):
-    """Issue #830: exercise every Proxmox install/update script's ROM Hub pin extraction."""
+    """Issue #830: check Proxmox pin extraction and the installer's hash-locked pin."""
     import re
     import shutil
     import subprocess
@@ -551,45 +551,12 @@ def test_proxmox_scripts_read_rom_hub_pin_from_locks_alpine_runtime(tmp_path):
             assert proc.returncode == 0, f"{rel} ({case}) failed: {stderr}"
             assert stdout == expected, f"{rel} ({case}): got {stdout!r}, expected {expected!r}"
 
-    # proxmox/install/romarr-install.sh enforces hash-verified lock files directly.
+    # The standalone installer consumes requirements.lock with pip's hash check.
     install_text = (repo_root / "proxmox/install/romarr-install.sh").read_text(encoding="utf-8")
-    guard_match = re.search(
-        r"(?ms)^if \[\[ ! -s locks/alpine-runtime\.txt.*?^fi$",
-        install_text,
-    )
-    assert guard_match is not None, "proxmox/install/romarr-install.sh missing verified lock guard"
+    assert "requirements.lock" in install_text
     assert "--require-hashes" in install_text
-    extract_match = re.search(r'\$\((grep [^\n]+locks/alpine-runtime\.in)\)', install_text)
-    assert extract_match is not None, "proxmox/install/romarr-install.sh missing rom-hub lock extraction"
-    if bash:
-        guard_code = guard_match.group(0).replace(chr(13), "")
-        extract_cmd = extract_match.group(1)
-        for case, lock_body, should_pass in (
-            ("valid-hashed-pin", f"{commented_pin}\n{lock_pin}\n", True),
-            ("unhashed-pin-refused", f"{docker_pin}\n", False),
-            ("missing-pin-refused", "# no pin\n", False),
-        ):
-            stage = tmp_path / f"install-verified-{case}"
-            (stage / "locks").mkdir(parents=True, exist_ok=True)
-            (stage / "locks" / "alpine-runtime.txt").write_text("requests==2.32.3\n", encoding="utf-8", newline="\n")
-            (stage / "locks" / "browser-build.txt").write_text("setuptools==75.0.0\n", encoding="utf-8", newline="\n")
-            (stage / "locks" / "alpine-runtime.in").write_text(lock_body, encoding="utf-8", newline="\n")
-            harness = (
-                "set -euo pipefail\n"
-                "msg_error() { printf '%s\\n' \"$1\" >&2; }\n"
-                f"{guard_code}\n"
-                f"printf '%s' \"$({extract_cmd})\"\n"
-            )
-            proc = subprocess.run(
-                [bash, "-s"],
-                input=harness.encode("utf-8"),
-                cwd=str(stage),
-                capture_output=True,
-                timeout=15,
-            )
-            stdout = proc.stdout.decode("utf-8", errors="replace").strip()
-            if should_pass:
-                assert proc.returncode == 0, f"romarr-install.sh ({case}) failed: {proc.stderr.decode('utf-8', 'replace')}"
-                assert stdout == lock_pin
-            else:
-                assert proc.returncode != 0, f"romarr-install.sh ({case}) should have rejected unverified lock"
+    locked_hub = (repo_root / "requirements.lock").read_text(encoding="utf-8")
+    assert re.search(
+        r"rom-hub @ https://github\.com/BlizzHacker/rom-hub/archive/[0-9a-f]{40}\.tar\.gz#sha256=[0-9a-f]{64}",
+        locked_hub,
+    ), "requirements.lock must pin ROM Hub with a hash"

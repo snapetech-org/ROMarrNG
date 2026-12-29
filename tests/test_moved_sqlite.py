@@ -455,7 +455,7 @@ def hostile(path) -> None:
         def add(table, *rows):
             for row in rows:
                 marks = ", ".join("CAST(? AS TEXT)" if value == LATIN else "?" for value in row)
-        con.execute(f"INSERT INTO {table} VALUES ({marks})", row)  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
+                con.execute(f"INSERT INTO {table} VALUES ({marks})", row)  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         add("sound", ("nul\0", "s" * 300, "[", b"\x00\xff", "x", 1, 2.5, None, "late", None),
             (None, None, None, None, None, None, None, None, None, None),
             (None, "again", None, None, None, None, None, None, None, None),

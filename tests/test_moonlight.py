@@ -723,7 +723,7 @@ def test_sunshine_authenticates_transport_before_sending_credentials(
         def load_verify_locations(self, *, cadata):
             events.append("trusted-certificate-loaded")
     context = Context()
-    monkeypatch.setattr(playability.ssl, "create_default_context", lambda: context)
+    monkeypatch.setattr(playability.ssl, "create_default_context", lambda *args, **kwargs: context)
     monkeypatch.setattr(playability.ssl, "PEM_cert_to_DER_cert", lambda pem: b"server-cert")
     cert = tmp_path / "public.pem"
     cert.write_text("-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----")
@@ -746,14 +746,17 @@ def test_sunshine_authenticates_transport_before_sending_credentials(
             assert headers["Authorization"].startswith("Basic ")
             events.append("credential-sent")
         def getresponse(self):
-            return type("Response", (), {"status": status, "read": lambda self: b'{"apps":[]}'})()
+            return type("Response", (), {"status": status,
+                                          "read": lambda self, size=-1: b'{"apps":[]}'})()
         def close(self):
             events.append("closed")
     monkeypatch.setattr(playability.http.client, "HTTPSConnection", Connection)
     host = MoonlightHost("sunshine.example", kind=SUNSHINE, username="u",
-                         password="p", sunshine_cert_file=str(cert) if pin else "")
+                         password="p", tls_ca_file="fixture-ca" if not pin else "",
+                         sunshine_cert_file=str(cert) if pin else "")
     if not sent:
-        with pytest.raises(playability._NoWayIn, match="TLS verification failed"):
+        expected = "certificate does not match" if pin else "TLS verification failed"
+        with pytest.raises(playability._NoWayIn, match=expected):
             host._sunshine_get("/apps")
     elif status == 302:
         with pytest.raises(RuntimeError, match="HTTP 302"):
@@ -770,6 +773,12 @@ def test_sunshine_authenticates_transport_before_sending_credentials(
 
 def test_sunshine_certificate_validation_failure_does_not_retry(monkeypatch):
     calls = []
+    context = type("Context", (), {
+        "check_hostname": True,
+        "verify_mode": playability.ssl.CERT_REQUIRED,
+    })()
+    monkeypatch.setattr(playability.ssl, "create_default_context",
+                        lambda *args, **kwargs: context)
     class Connection:
         def __init__(self, *args, **kwargs):
             assert kwargs["context"].verify_mode == playability.ssl.CERT_REQUIRED
@@ -781,7 +790,8 @@ def test_sunshine_certificate_validation_failure_does_not_retry(monkeypatch):
         def close(self):
             calls.append("close")
     monkeypatch.setattr(playability.http.client, "HTTPSConnection", Connection)
-    host = MoonlightHost("sunshine.example", kind=SUNSHINE, username="u", password="p")
+    host = MoonlightHost("sunshine.example", kind=SUNSHINE, username="u", password="p",
+                         tls_ca_file="fixture-ca")
     with pytest.raises(playability._NoWayIn, match="TLS verification failed"):
         host._sunshine_get("/apps")
     assert calls == ["connect", "close"]

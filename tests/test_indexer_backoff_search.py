@@ -260,8 +260,8 @@ def test_a_request_that_found_nothing_names_the_indexers_left_out(tmp_path):
     result = service.request("Super Metroid", "snes")
 
     assert result["ok"] is False
-    assert result["error"] == ("no usable release among 0 result(s); "
-                               "left out while backing off: Busy Direct (10 min)")
+    assert result["error"] == ("No usable release was found. Checked results: 0; "
+                               "left out while backing off: Busy Direct (10 min).")
 
 
 def test_a_search_of_all_indexers_rereads_the_list_within_seconds():

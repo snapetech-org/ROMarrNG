@@ -136,6 +136,15 @@ def test_an_automatic_request_leaves_an_unconfirmed_copy_and_says_so(tmp_path, m
     assert not out["ok"] and "1 to choose from in Interactive Search" in out["error"]
 
 
+def test_replacement_fallback_never_grabs_an_unconfirmed_copy(tmp_path, monkeypatch):
+    svc = _service(tmp_path, monkeypatch, [LOOSE])
+    monkeypatch.setattr(svc.store, "replaces", lambda *a: str(tmp_path / "old.sfc"))
+    monkeypatch.setattr(svc.store, "release_names", lambda *a: [GAME])
+    monkeypatch.setattr(svc, "grab", lambda *a, **k: pytest.fail("grabbed an unconfirmed replacement"))
+    out = svc.request(GAME, "xbox360")
+    assert not out["ok"] and "to choose from in Interactive Search" in out["error"]
+
+
 def test_interactive_search_shows_why_a_copy_is_not_automatic(tmp_path, monkeypatch):
     svc = _service(tmp_path, monkeypatch, [PC, LOOSE, SURE])
     items = {i["hub_source_id"]: i for i in svc.candidates(GAME, "xbox360")["items"]}
