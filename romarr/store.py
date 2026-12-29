@@ -1037,7 +1037,7 @@ class Store:
                     finally:
                         os.close(dir_fd)
                 except OSError as exc:
-                    raise DurabilityError("state published but directory sync failed") from exc
+                    raise StateWriteUncertain("state published but directory sync failed") from exc
         finally:
             if tmp is not None:
                 try:
