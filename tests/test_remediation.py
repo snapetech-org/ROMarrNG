@@ -171,7 +171,7 @@ def test_save_failure_propagates_and_rolls_back_memory(tmp_path):
     original = path.read_bytes()
     s.settings["public_url"] = "https://changed.invalid"
     with patch("romarr.store.os.replace", side_effect=OSError("simulated disk error")):
-        with pytest.raises(OSError): s.save()
+        with pytest.raises(OSError): s.save(raise_on_error=True)
     assert s.settings["public_url"] == ""
     assert path.read_bytes() == original
 
