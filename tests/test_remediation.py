@@ -198,7 +198,7 @@ def test_symlink_platform_folder_is_rejected(tmp_path):
 def test_interrupted_import_leaves_no_final_and_retry_succeeds(tmp_path):
     source = tmp_path/"game.sfc"; source.write_bytes(b"complete")
     library = tmp_path/"library"
-    def partial_copy(self, name, destination):
+    def partial_copy(self, name, destination, *, max_bytes=None):
         destination.write_bytes(b"partial")
         raise OSError("simulated copy failure")
     with patch.object(_PathSource, "copy", partial_copy):
@@ -528,6 +528,15 @@ def test_archive_members_and_cumulative_expansion_are_bounded(tmp_path,monkeypat
     result=import_rom(archive,resolve('snes'),tmp_path/'library')
     assert not result[0].ok
     assert not list((tmp_path/'library').rglob('*.sfc'))
+
+    monkeypatch.setenv('ROMARR_MAX_EXPANDED_BYTES','16')
+    bundle=tmp_path/'folder.zip'
+    with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as z:
+        z.writestr('PS3_GAME/USRDIR/EBOOT.BIN',b'A'*10)
+        z.writestr('PS3_GAME/PARAM.SFO',b'B'*10)
+    result=import_rom(bundle,resolve('ps3'),tmp_path/'bounded-library')
+    assert not result[0].ok
+    assert not list((tmp_path/'bounded-library').rglob('EBOOT.BIN'))
 
 
 def test_internal_redirect_never_reaches_unapproved_origin(tmp_path,monkeypatch):

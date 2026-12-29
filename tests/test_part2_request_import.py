@@ -144,12 +144,12 @@ def test_source_swaps_to_another_verified_game_during_copy(tmp_path, monkeypatch
     copy_original = library._PathSource.copy
     swapped = False
 
-    def swap_after_approval(self, name, destination):
+    def swap_after_approval(self, name, destination, *, max_bytes=None):
         nonlocal swapped
         if self.path == original and not swapped:
             swapped = True
             original.write_bytes(different)
-        return copy_original(self, name, destination)
+        return copy_original(self, name, destination, max_bytes=max_bytes)
 
     monkeypatch.setattr(library._PathSource, "copy", swap_after_approval)
     results = _import(tmp_path, original, dats=index)

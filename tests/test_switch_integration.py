@@ -259,9 +259,9 @@ def test_archived_switch_package_is_extracted_once_and_staging_is_cleaned(
     copies, stages = [], []
     copy = library._ZipSource.copy
     temporary_directory = library.tempfile.mkdtemp
-    def copied(self, name, destination):
+    def copied(self, name, destination, *, max_bytes=None):
         copies.append(name)
-        return copy(self, name, destination)
+        return copy(self, name, destination, max_bytes=max_bytes)
     def temporary(*args, **kwargs):
         result = temporary_directory(*args, **kwargs)
         stages.append(Path(result))

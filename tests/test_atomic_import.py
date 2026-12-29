@@ -26,7 +26,7 @@ def test_failed_write_has_no_partial_destination_and_preserves_existing(tmp_path
         dest.write_bytes(b"previous valid payload")
     original = cls.copy
 
-    def fail(self, name, destination):
+    def fail(self, name, destination, *, max_bytes=None):
         destination.write_bytes(b"partial")
         raise OSError(errno.ENOSPC, "injected disk full")
 
@@ -47,9 +47,10 @@ def test_racing_destination_is_never_clobbered(tmp_path, monkeypatch):
     dest = tmp_path / "lib" / "gb" / "game.gb"
     original = library._PathSource.copy
 
-    def race(self, name, staged):
-        original(self, name, staged)
+    def race(self, name, staged, *, max_bytes=None):
+        copied = original(self, name, staged, max_bytes=max_bytes)
         dest.write_bytes(b"racing writer")
+        return copied
 
     monkeypatch.setattr(library._PathSource, "copy", race)
     result = import_rom(source, resolve("gb"), tmp_path / "lib")[0]
@@ -76,11 +77,11 @@ def test_failed_set_member_never_publishes_incomplete_set(tmp_path, monkeypatch)
     (source / "game.bin").write_bytes(b"payload")
     original = library._PathSource.copy
 
-    def fail(self, name, staged):
+    def fail(self, name, staged, *, max_bytes=None):
         if name.endswith(".bin"):
             staged.write_bytes(b"part")
             raise OSError("injected track failure")
-        original(self, name, staged)
+        return original(self, name, staged, max_bytes=max_bytes)
 
     monkeypatch.setattr(library._PathSource, "copy", fail)
     result = import_rom(source, resolve("psx"), tmp_path / "lib")[0]

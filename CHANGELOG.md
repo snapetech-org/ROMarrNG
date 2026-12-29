@@ -14,7 +14,7 @@
 #### Fixed and hardened
 
 - **Compatibility:** RomM 5.5.2 is now the minimum supported version. The live contract checks content and soundtrack transfers as well as the library API.
-- **Security:** Requires verified OIDC tokens, validates plugin payloads, isolates OAuth callbacks, screens unsafe archive inputs, and tightens integration TLS and artifact downloads.
+- **Security:** Requires verified OIDC tokens, validates plugin payloads, isolates OAuth callbacks, bounds archive member and total expansion sizes, screens unsafe archive inputs, and tightens integration TLS and artifact downloads.
 - **Imports and updates:** Preserves queue and state records across retries, rejects wrong-platform downloads, and avoids applying updates that contain no changes.
 - **Library health:** Scans every configured library folder, reports partial coverage, and avoids duplicate Windows Doctor counts across mount views.
 - **RetroAchievements:** Checks supported file hashes and adds repair, revision, and patch workflows with bounded downloads and safer replacement cleanup.

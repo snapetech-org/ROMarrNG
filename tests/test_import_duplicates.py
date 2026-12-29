@@ -14,7 +14,7 @@ PAYLOAD = b"homebrew-game-payload" * 300
 
 def digest(data=PAYLOAD):
     """Use the exact physical bytes, including any copier header."""
-    return hashlib.sha1(data, usedforsecurity=False).hexdigest()
+    return hashlib.sha1(data, usedforsecurity=False).hexdigest()  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- ROM identity tests must match the legacy duplicate index, not cryptographic authenticity.
 
 
 def retained(tmp_path, *, archive=False, stale=False, platform="gbc"):
@@ -147,10 +147,11 @@ def test_staged_payload_is_checked_again_before_publication(tmp_path, monkeypatc
     incoming = tmp_path / "new.gb"
     incoming.write_bytes(b"different incoming bytes")
     original = library._PathSource.copy
-    def changed(self, name, destination):
+    def changed(self, name, destination, *, max_bytes=None):
         """Publish a different staged payload than the preflight inspected."""
-        original(self, name, destination)
+        copied = original(self, name, destination, max_bytes=max_bytes)
         destination.write_bytes(PAYLOAD)
+        return copied
     monkeypatch.setattr(library._PathSource, "copy", changed)
     result = import_rom(incoming, resolve("gb"), root, hash_index=index)[0]
     assert not result.ok and "already in the library" in result.reason

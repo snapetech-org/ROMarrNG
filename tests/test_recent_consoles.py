@@ -258,7 +258,7 @@ def test_failed_copy_keeps_previous_game_and_removes_staging(tmp_path, monkeypat
     previous = root / "ps5" / "Game"
     previous.mkdir(parents=True)
     (previous / "old.bin").write_bytes(b"old")
-    def fail(*_):
+    def fail(*_, **__):
         raise OSError("disk full")
     monkeypatch.setattr(_PathSource, "copy", fail)
     [result] = import_rom(download, by_slug("ps5"), root, overwrite=True)

@@ -2560,6 +2560,25 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
                 destination_parents[parent] = chosen.primary
         planned.append((chosen, verdict, destination))
 
+    copy_budget = Budget()
+
+    def copy_staged_member(member, destination):
+        maximum = min(copy_budget.member, copy_budget.remaining)
+        if maximum <= 0:
+            raise ArchiveSizeLimitError("import exceeded its expanded-byte budget")
+        try:
+            copied = source.copy(member, destination, max_bytes=maximum)
+        except ArchiveSizeLimitError as exc:
+            raise ArchiveSizeLimitError(
+                f"import expansion budget exceeded: {exc}") from exc
+        if copied > maximum:
+            with contextlib.suppress(OSError):
+                Path(destination).unlink(missing_ok=True)
+            raise ArchiveSizeLimitError(
+                f"{member} exceeded the {maximum}-byte import limit")
+        copy_budget.remaining -= copied
+        return copied
+
     for chosen, verdict, destination in planned:
         if isinstance(source, _PathSource):
             source.transfers = {}
@@ -2586,7 +2605,7 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
             try:
                 with staging_dir(target_dir) as staging:
                     staged = Path(staging) / name
-                    source.copy(chosen.primary, staged)
+                    copy_staged_member(chosen.primary, staged)
                     actual_size = staged.stat().st_size
                     if actual_size == 0:
                         raise ValueError("empty ROM payload")
@@ -2732,7 +2751,7 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
                 for name, member in written.items():
                     staged_member = staged_dir / name
                     staged_member.parent.mkdir(parents=True, exist_ok=True)
-                    source.copy(member, staged_member)
+                    copy_staged_member(member, staged_member)
                     if staged_member.stat().st_size == 0:
                         raise ValueError(f"empty set member: {member!r}")
                 total_set_size = sum((staged_dir / name).stat().st_size for name in written)

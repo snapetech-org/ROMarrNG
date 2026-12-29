@@ -211,10 +211,10 @@ def test_a_failed_extraction_leaves_nothing_behind(tmp_path, monkeypatch):
 
     real_copy = library._ZipSource.copy
 
-    def copy_then_fail(self, name, destination):
+    def copy_then_fail(self, name, destination, *, max_bytes=None):
         if name == "b.bin":
             raise OSError("disk full")
-        real_copy(self, name, destination)
+        return real_copy(self, name, destination, max_bytes=max_bytes)
 
     monkeypatch.setattr(library._ZipSource, "copy", copy_then_fail)
 
