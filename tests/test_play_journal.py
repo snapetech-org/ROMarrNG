@@ -129,7 +129,7 @@ def test_with_a_database_the_routes_use_it_and_a_stop_leaves_the_file(tmp_path):
     before = (tmp_path / "backlog.db").read_bytes()
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(service))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    base = httpd.server_port
     game = {"title": "Super Metroid", "platform": "snes"}
     try:
         assert call(base, "/api/v1/backlog", {**game, "status": "playing"})[0] == 200
