@@ -163,8 +163,9 @@ requests==2.34.2 \
     # via
     #   -r locks/../requirements.in
     #   python-socketio
-simple-websocket==1.1.0 \
-    --hash=sha256:4af6069630a38ed6c561010f0e11a5bc0d4ca569b36306eb257cd9a192497c8c
+simple-websocket==1.2.1 \
+    --hash=sha256:bcb134c504175c404ede321fe02f64090211cf0dfea5c46543faa5bb6bcd9143 \
+    --hash=sha256:f2a6041bbef09314e3d9a750c073d883a97712b18b9a6398575519cedf73c023
     # via python-engineio
 typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8

@@ -150,7 +150,7 @@ class Contract:
                 try:
                     reply = requests.get(
                         f"{self.base}/api/roms",
-                        params={"limit": max(10, len(SEEDED_ROMS))},
+                        params={"limit": max(10, len(SEEDED_ROMS)), "with_files": "true"},
                         headers=self.romm._headers(),
                         timeout=30,
                     )
