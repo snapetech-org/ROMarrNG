@@ -1,12 +1,12 @@
 #!/bin/bash -eu
-# Compile every fuzz/fuzz_*.py target into a standalone fuzzer. Some ROMarr
-# imports pull in runtime packages such as requests, so install the complete
-# hash-locked fuzzer dependency set before PyInstaller freezes each target.
+# Compile every fuzz/fuzz_*.py target into a standalone fuzzer. The pinned
+# builder supplies Atheris and PyInstaller; install the hash-locked runtime
+# imports separately because Atheris 3.1 needs a newer Python than this image.
 # Seed inputs live in fuzz/seeds/<target>/ as text; the ZIP seed is generated
 # here so the repository carries no binary files.
 cd "$SRC/romarr"
 python3 -m pip install --isolated --no-cache-dir --index-url https://pypi.org/simple \
-  --require-hashes --only-binary=:all: -r fuzz/requirements.txt
+  --require-hashes --only-binary=:all: -r fuzz/cflite-runtime.txt
 python3 - <<'PY'
 import os, pathlib, zipfile
 out = pathlib.Path(os.environ["OUT"])

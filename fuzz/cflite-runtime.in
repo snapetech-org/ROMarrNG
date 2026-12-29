@@ -1,0 +1,3 @@
+# Runtime imports needed by the ClusterFuzzLite package builder.
+# Atheris and PyInstaller are supplied by its pinned base-builder image.
+requests==2.34.2
