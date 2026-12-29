@@ -3,8 +3,8 @@ class Romarr < Formula
 
   desc "*arr for games: request, find, verify and file games into your library"
   homepage "https://github.com/snapetech-org/ROMarrNG"
-  url "https://github.com/snapetech-org/ROMarrNG/archive/refs/tags/v0.16.2.tar.gz"
-  sha256 "1746ee770c6e1c9d525196f85b13c5da6e30f6ca31713210aaac338416e7e4c5"
+  url "https://github.com/snapetech-org/ROMarrNG/archive/refs/tags/v0.17.0.tar.gz"
+  sha256 "dc7bf566c4c489d96caa7425d8c1321c2576f5687009beea0f705871ccaeb1f8"
   license "MIT"
   head "https://github.com/snapetech-org/ROMarrNG.git", branch: "main"
 

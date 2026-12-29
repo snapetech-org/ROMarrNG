@@ -1,6 +1,6 @@
 pkgname=romarrng
-pkgver=0.16.2
-_upstream_version=0.16.2
+pkgver=0.17.0
+_upstream_version=0.17.0
 pkgrel=1
 pkgdesc='Find, verify and file games into your library'
 arch=('any')
@@ -10,7 +10,7 @@ depends=('bash' 'python' 'python-requests' 'python-defusedxml' 'python-authlib' 
 optdepends=('7zip: import 7z and split RAR archives')
 source=("$pkgname-$_upstream_version.tar.gz::https://github.com/snapetech-org/ROMarrNG/archive/refs/tags/v$_upstream_version.tar.gz"
         'romarrng')
-sha256sums=('1746ee770c6e1c9d525196f85b13c5da6e30f6ca31713210aaac338416e7e4c5' '7d83a4f7b47cb5064677284563742c73e63cba1097bc774df288b974b5eebd8e')
+sha256sums=('dc7bf566c4c489d96caa7425d8c1321c2576f5687009beea0f705871ccaeb1f8' '7d83a4f7b47cb5064677284563742c73e63cba1097bc774df288b974b5eebd8e')
 
 package() {
   cd "$srcdir/ROMarrNG-$_upstream_version"
