@@ -158,12 +158,12 @@ class FakeChromium:
         self.calls.append(("launch", kwargs))
         return object()
 
-    def connect(self, endpoint):
-        self.calls.append(("connect", endpoint))
+    def connect(self, endpoint, *, timeout=None):
+        self.calls.append(("connect", endpoint, timeout))
         return object()
 
-    def connect_over_cdp(self, endpoint):
-        self.calls.append(("connect_over_cdp", endpoint))
+    def connect_over_cdp(self, endpoint, *, timeout=None):
+        self.calls.append(("connect_over_cdp", endpoint, timeout))
         return object()
 
 
