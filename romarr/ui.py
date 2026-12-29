@@ -3089,12 +3089,17 @@ function watchI18n(){
   });
   I18N_OBSERVER.observe(document.body,{childList:true,subtree:true,characterData:true});
 }
+let I18N_REQUEST=0;
 async function loadI18n(lang=''){
   // the header's interface language wins over the server setting and the browser
   if(!lang&&readInterfacePreference()!=='system') lang=readInterfaceLanguage();
+  const request=++I18N_REQUEST;
+  let translations;
   try{
-    I18N=await j('/api/v1/i18n'+(lang?'?lang='+encodeURIComponent(lang):''));
+    translations=await j('/api/v1/i18n'+(lang?'?lang='+encodeURIComponent(lang):''));
   }catch(_){return;}
+  if(request!==I18N_REQUEST)return;
+  I18N=translations;
   document.documentElement.lang=I18N.language||'en';
   if(['ar','fa','he'].includes(I18N.language))document.documentElement.dir='rtl';
   applyI18n();
@@ -12847,7 +12852,10 @@ function settingsPage(title, help, body, after){
     <p class="help">${help}</p>${body}
     <button class="btn" id="s-save">${esc(t('Save'))}</button></div>`;
   if(after) after();
-  $('#s-save').onclick=async()=>{
+  const save=$('#s-save'), version=pageVersion;
+  const current=()=>pageVersion===version&&save.isConnected;
+  save.onclick=async()=>{
+    if(save.disabled||!current())return;
     const patch={};
     try{
       document.querySelectorAll('[data-k]').forEach(el=>{
@@ -12866,14 +12874,27 @@ function settingsPage(title, help, body, after){
         : el.value;
       });
     }catch(err){toast(err.message||'Invalid DAT mapping');return;}
-    const saved=await j('/api/v1/config',{method:'PUT',
-      headers:{'content-type':'application/json'},body:JSON.stringify(patch)});
-    if(saved.error){toast(saved.error);return;}
-    const relang=(SETTINGS.ui_language||'')!==(saved.ui_language||'');
-    SETTINGS=saved;
-    syncRetroNav();
-    if(relang) await loadI18n();
-    toast(t('Saved'));
+    save.disabled=true;
+    try{
+      const response=await fetch('/api/v1/config',{method:'PUT',
+        headers:{'content-type':'application/json'},body:JSON.stringify(patch)});
+      const saved=await response.json();
+      if(!response.ok||saved.error){
+        if(current())toast(saved.error||'Could not save settings.');
+        return;
+      }
+      const relang=(SETTINGS.ui_language||'')!==(saved.ui_language||'');
+      // Other settings pages reuse this cache even after the saving form closes.
+      SETTINGS=saved;
+      syncRetroNav();
+      if(current())toast(t('Saved'));
+      // The saved settings are already committed; locale refresh must not block another save.
+      if(relang) loadI18n().catch(()=>{});
+    }catch(_){
+      if(current())toast('Could not save settings.');
+    }finally{
+      if(current())save.disabled=false;
+    }
   };
 }
 const fld=(k,label,val,type='text',extra='')=>`<div class="field"><label for="s-${k}">${label}</label>
