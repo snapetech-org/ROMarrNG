@@ -517,12 +517,29 @@ def command_prepare(arguments: argparse.Namespace) -> int:
 
 
 def command_check_changelog_tags(_: argparse.Namespace) -> int:
+    upstream_ref = "refs/remotes/upstream/main"
+    upstream_tags = set()
+    if git("rev-parse", "--verify", "--quiet", upstream_ref, check=False).strip():
+        upstream_tags = set(
+            git(
+                "tag",
+                "--sort=version:refname",
+                "--merged",
+                upstream_ref,
+                "--list",
+                "v[0-9]*",
+            ).splitlines()
+        )
     tags = []
     for tag in git(
         "tag", "--sort=version:refname", "--merged", "HEAD", "--list", "v[0-9]*"
     ).splitlines():
         match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
-        if match and tuple(map(int, match.groups())) >= FIRST_PUBLISHED_RELEASE:
+        if (
+            match
+            and tag not in upstream_tags
+            and tuple(map(int, match.groups())) >= FIRST_PUBLISHED_RELEASE
+        ):
             tags.append(tag)
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     versions = re.findall(r"(?m)^## \[?(\d+\.\d+\.\d+)\]?(?:\s|$)", changelog)
@@ -604,7 +621,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     tags = commands.add_parser(
         "check-changelog-tags",
-        help="ensure every stable tag merged into HEAD has one changelog section",
+        help=(
+            "ensure every ROMarrNG stable tag merged into HEAD has one changelog section; "
+            "tags reachable from upstream/main are excluded when that ref exists"
+        ),
     )
     tags.set_defaults(handler=command_check_changelog_tags)
 
