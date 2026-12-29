@@ -11,15 +11,6 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-out="$(mkdir -p "${1:-$root/desktop/android/wheels}" && cd "${1:-$root/desktop/android/wheels}" && pwd)"
-python="${ROMARR_BUILD_PYTHON:-python3}"
-"$python" -I -c 'import sys; assert sys.version_info[:2] == (3, 13), "Android wheels require Python 3.13"'
-export MAKEFLAGS="${MAKEFLAGS:--j$(getconf _NPROCESSORS_ONLN)}"
-ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
-[ -n "$ndk" ] && [ -d "$ndk/toolchains/llvm/prebuilt" ] || {
-  echo "Set ANDROID_NDK_HOME to an Android NDK (r26 or newer)." >&2; exit 1; }
-host="$(ls "$ndk/toolchains/llvm/prebuilt" | head -n1)"
-bin="$ndk/toolchains/llvm/prebuilt/$host/bin"
 # The app's minSdk (app/build.gradle), and the Python Chaquopy 17.2.0 embeds.
 api=24
 chaquopy_target=3.13.16-0
@@ -34,16 +25,13 @@ declare -A target_sha256=(
   [x86_64]=77a6a3325aff0a171c36c11c8c3b2204a53783a3d42c29cff10a5ddecee5bfb6
 )
 declare -A triple=([arm64-v8a]=aarch64-linux-android [x86_64]=x86_64-linux-android)
+stage=""
 
 if [[ "${1:-}" == --target-cache-key ]]; then
   printf '%s\n' "$chaquopy_target" "${target_sha256[arm64-v8a]}" "${target_sha256[x86_64]}" |
     sha256sum | cut -d ' ' -f 1
   exit
 fi
-
-work="$(mktemp -d)"
-stage=""
-trap 'rm -rf -- "$work"; if [[ -n "$stage" ]]; then rm -f -- "$stage"; fi' EXIT
 
 fetch() {  # url sha256 dest [curl options...]
   local url="$1" checksum="$2" destination="$3"
@@ -77,10 +65,23 @@ prepare_target() {
 if [[ "${1:-}" == --prepare-targets ]]; then
   target_directory="${2:?Set a directory for the verified Chaquopy archives}"
   mkdir -p -- "$target_directory"
+  trap 'if [[ -n "$stage" ]]; then rm -f -- "$stage"; fi' EXIT
   prepare_target arm64-v8a "$target_directory"
   prepare_target x86_64 "$target_directory"
   exit
 fi
+
+out="$(mkdir -p "${1:-$root/desktop/android/wheels}" && cd "${1:-$root/desktop/android/wheels}" && pwd)"
+python="${ROMARR_BUILD_PYTHON:-python3}"
+"$python" -I -c 'import sys; assert sys.version_info[:2] == (3, 13), "Android wheels require Python 3.13"'
+export MAKEFLAGS="${MAKEFLAGS:--j$(getconf _NPROCESSORS_ONLN)}"
+ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+[ -n "$ndk" ] && [ -d "$ndk/toolchains/llvm/prebuilt" ] || {
+  echo "Set ANDROID_NDK_HOME to an Android NDK (r26 or newer)." >&2; exit 1; }
+host="$(ls "$ndk/toolchains/llvm/prebuilt" | head -n1)"
+bin="$ndk/toolchains/llvm/prebuilt/$host/bin"
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"; if [[ -n "$stage" ]]; then rm -f -- "$stage"; fi' EXIT
 
 target_directory="${ROMARR_ANDROID_TARGET_CACHE:-$work/targets}"
 mkdir -p -- "$target_directory"

@@ -60,7 +60,7 @@ jobs:
       - name: Unit tests on the Mac
         run: scripts/apple/build.sh test
       - name: Release builds for iPhone, iPad and Mac
-                run: scripts/apple/build.sh unsigned
+        run: scripts/apple/build.sh unsigned
       - name: Retain unsigned release simulator and Mac preflight bundles
         if: env.ROMARR_APPLE_RELEASE_PREFLIGHT == 'true'
         env:
