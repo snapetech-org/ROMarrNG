@@ -30,7 +30,7 @@
 
 ### Build and dependency updates
 
-- **CI:** Allows the evidence test runner up to 40 minutes for the full test suite, refreshes the pinned ClusterFuzzLite Python builder with the current fuzz dependency lock, restores the Apple build and test workflow, corrects Android plugin target-cache preparation, and scopes release-tag coverage to ROMarrNG after upstream history is merged.
+- **CI:** Allows the evidence test runner up to 40 minutes for the full test suite, refreshes the pinned ClusterFuzzLite Python builder with the current fuzz dependency lock, restores the Apple build and test workflow, corrects Android plugin target-cache preparation and emulator image selection, and scopes release-tag coverage to ROMarrNG after upstream history is merged.
 - **Runtime:** Requires Python 3.12 or newer for native source installs to match the current ROM Hub, refreshes the Python dependency locks and Playwright to 1.66.1, and compiles Android against API 37 for its current AndroidX dependency.
 
 Upstream ROMarr contributors suggested or contributed these changes to that project; ROMarrNG independently adapted and verified them for this fork:
