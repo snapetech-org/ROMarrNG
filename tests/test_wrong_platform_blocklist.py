@@ -86,7 +86,7 @@ def test_the_wrong_consoles_game_is_blocked_after_one_download(tmp_path):
 
     assert not app.import_finished()[0]["ok"]
     assert row.state == "import-failed" and row.release_fault
-    assert row.detail == "no Game Boy Advance ROM among 1 file(s)"
+    assert row.detail == "no Game Boy Advance ROM found; candidate count: 1"
     assert app.retire_dead_downloads()["blocklisted"] == 1
 
     verdict = judge(release(), "Bionicle Heroes", GBA, blocklist=app.blocklist)
