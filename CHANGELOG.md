@@ -36,7 +36,7 @@
 Upstream ROMarr contributors suggested or contributed these changes to that project; ROMarrNG independently adapted and verified them for this fork:
 
 - [@fativi](https://github.com/fativi) contributed the RetroAchievements report and feature in [issue #848](https://github.com/BlizzHacker/romarr/issues/848) and [PR #859](https://github.com/BlizzHacker/romarr/pull/859), plus replacement and patch safety follow-ups in the now-merged [PR #864](https://github.com/BlizzHacker/romarr/pull/864).
-- [@stewartspicer](https://github.com/stewartspicer) contributed the Archive.org platform evidence and accented-title search behavior in [PR #870](https://github.com/BlizzHacker/romarr/pull/870). The default preinstalled plugin remains v0.4.1 and does not yet send the metadata needed to activate platform evidence.
+- [@stewartspicer](https://github.com/stewartspicer) contributed accented-title search and Archive.org platform-evidence matching in [PR #870](https://github.com/BlizzHacker/romarr/pull/870); ROMarrNG independently adapted the behavior. Accent search is active. Platform evidence remains inactive with the bundled v0.4.1 plugin, which does not send the required metadata; see the non-shipped disposition below.
 - [@stewartspicer](https://github.com/stewartspicer) contributed stricter release-title matching and serial/extension handling in [PR #812](https://github.com/BlizzHacker/romarr/pull/812); ROMarrNG independently keeps its shared-package console-label requirement.
 - [@BlizzHacker](https://github.com/BlizzHacker) contributed the cached status counts and download summary fields in [PR #867](https://github.com/BlizzHacker/romarr/pull/867).
 - [@TenchiMisaki](https://github.com/TenchiMisaki) contributed all-folder health coverage in [PR #856](https://github.com/BlizzHacker/romarr/pull/856), health-report improvements in [PR #861](https://github.com/BlizzHacker/romarr/pull/861), backup and setup diagnostics in [PR #862](https://github.com/BlizzHacker/romarr/pull/862), and Windows Doctor and Settings fixes in [PR #869](https://github.com/BlizzHacker/romarr/pull/869).
@@ -47,6 +47,7 @@ Upstream ROMarr contributors suggested or contributed these changes to that proj
 
 ### Upstream work not shipped in ROMarrNG 0.17.0
 
+- [@stewartspicer](https://github.com/stewartspicer)'s Archive.org platform-evidence behavior from [PR #870](https://github.com/BlizzHacker/romarr/pull/870) is not active in this release because the bundled plugin remains v0.4.1 and does not provide `requested_platform` metadata. ROMarrNG keeps the adapted code path inactive until a compatible plugin is available.
 - [@BlizzHacker](https://github.com/BlizzHacker) contributed the upstream 1.32.2 release-number and package-manifest updates in [PR #871](https://github.com/BlizzHacker/romarr/pull/871) and [PR #873](https://github.com/BlizzHacker/romarr/pull/873). They are superseded by ROMarrNG's independent 0.17.0 version and fork-owned package manifests.
 
 See [UPSTREAM_ATTRIBUTION.md](UPSTREAM_ATTRIBUTION.md) for the complete source audit and explicit dispositions.
