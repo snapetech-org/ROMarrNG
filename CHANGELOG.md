@@ -26,6 +26,7 @@
 - **Search and Hub:** Searches Latin titles with and without accents, keeps uncertain title-only platform matches available for manual selection, honors indexer backoff before sending queued alternate-title searches, and gives multi-file downloads their own folder when a plugin did not supply one.
 - **API:** Adds cached game, Wanted, and queue counts to system status plus total download count and total speed in bytes per second.
 - **Health and backups:** Clarifies client setup diagnostics, reports storage checks accurately, and validates portable backup paths.
+- **Accessibility:** Removes duplicate navigation IDs from the rendered shell.
 
 ### Build and dependency updates
 

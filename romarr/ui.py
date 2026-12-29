@@ -22223,8 +22223,6 @@ def page(*, downloads_enabled: bool = True, app_store_mode: bool = False,
 <div id="main">
   <div id="top"><label id="sidebar-menu-native" for="sidebar-native-toggle">☰</label>
   <button id="sidebar-menu" type="button" aria-label="Open navigation"
-  <div id="top"><label id="sidebar-menu-native" for="sidebar-native-toggle">☰</label>
-  <button id="sidebar-menu" type="button" aria-label="Open navigation"
     aria-controls="rail" aria-expanded="false">☰</button><h1>Games</h1><button id="cmd-trigger" class="btn ghost" type="button" title="Quick jump or search any game">Quick Launch <kbd>⌘K</kbd></button><button id="top-dl-pill" class="btn ghost dlm-top-pill" type="button" hidden title="Active downloads across all clients"></button><button id="ui-mode-toggle" class="btn ghost" type="button" aria-pressed="false" title="Toggle Simple / Advanced view">Simple view</button><button id="install-app" class="btn ghost" type="button" hidden>Install app</button><input id="search" aria-label="Filter current page" placeholder="Filter…" data-i18n-placeholder="Filter…" autocomplete="off"></div>
   <main id="main-content" tabindex="-1"><div class="page" id="page"{update_method}{policy_attrs}></div></main>
 </div>
