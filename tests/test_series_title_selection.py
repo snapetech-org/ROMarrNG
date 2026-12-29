@@ -259,7 +259,9 @@ def test_named_dlc_is_accepted_only_for_a_dlc_request():
     ("Gravity Rush PCSA00011.vpk", "Gravity Rush", "psvita"),
     ("Patapon UCUS98711.iso", "Patapon", "psp"),
     ("Okami SLUS_211.15.iso", "Okami", "ps2"),
-    ("The.Last.of.Us.Remastered.pkg", "The Last of Us Remastered", "ps4"),
+    # `.pkg` is shared by several Sony consoles, so keep a PS4 label when
+    # checking that the extension itself does not become part of the title.
+    ("The.Last.of.Us.Remastered.PS4.pkg", "The Last of Us Remastered", "ps4"),
 ])
 def test_a_serial_or_an_extension_is_not_part_of_the_name(title: str, wanted: str, slug: str):
     """A package's serial and its file type follow the name; they do not extend it."""

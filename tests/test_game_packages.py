@@ -398,8 +398,12 @@ def unmarked(title, categories=(1000,)):
 
 
 def test_package_points_never_make_an_unmarked_release_usable():
-    verdict = judge(unmarked("The Last of Us Remastered + Update 1.11 + 3 DLC"), GAME, PS4)
-    assert not verdict.accepted and verdict.verdict.startswith("no Sony PlayStation 4 evidence")
+    for title in (
+        "The Last of Us Remastered + Update 1.11 + 3 DLC",
+        "The.Last.of.Us.Remastered.pkg",
+    ):
+        verdict = judge(unmarked(title), GAME, PS4)
+        assert not verdict.accepted and verdict.verdict.startswith("no Sony PlayStation 4 evidence")
 
 
 @pytest.mark.parametrize("release", [
