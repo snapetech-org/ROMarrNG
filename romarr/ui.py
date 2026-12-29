@@ -5741,56 +5741,7 @@ RENDER.lists=async()=>{
       </div>`;
   };
 
-  wireListNav();
   applyInterfaceLanguage();
-  const sourceControl=$('#lc-source'),platformControl=$('#lc-platform');
-  const updateCatalogPlatforms=()=>{
-    LIST_CATALOG.source=sourceControl.value;
-    const rows=listCatalogPlatforms(LIST_CATALOG.source);
-    const interests=SETTINGS.system_interests||[];
-    if(!rows.some(row=>row.slug===LIST_CATALOG.platform))
-      LIST_CATALOG.platform=(rows.find(row=>interests.includes(row.slug))||rows[0]||{}).slug||'';
-    platformControl.innerHTML=rows.map(row=>`<option value="${esc(row.slug)}"${row.slug===LIST_CATALOG.platform?' selected':''}>${esc(row.name)}${row.gameCount?` (${fmt(row.gameCount)})`:''}</option>`).join('');
-    const genreControl=$('#lc-genre');
-    genreControl.disabled=LIST_CATALOG.source==='dat'||!(LIST_CATALOG.options.genres||[]).length;
-    genreControl.value='';
-    LIST_CATALOG.offset=0;
-  };
-  sourceControl.onchange=()=>{updateCatalogPlatforms();loadListCatalogPage();};
-  platformControl.onchange=()=>{LIST_CATALOG.platform=platformControl.value;LIST_CATALOG.offset=0;loadListCatalogPage();};
-  $('#lc-genre').onchange=()=>{LIST_CATALOG.offset=0;loadListCatalogPage();};
-  $('#lc-load').onclick=()=>{LIST_CATALOG.offset=0;loadListCatalogPage();};
-  $('#lc-query').onkeydown=e=>{if(e.key==='Enter'){LIST_CATALOG.offset=0;loadListCatalogPage();}};
-  const savedListControl=$('#lc-saved-list'),openSavedList=$('#lc-open-list');
-  savedListControl.onchange=()=>{openSavedList.disabled=!savedListControl.value;};
-  openSavedList.onclick=()=>{
-    const item=LIST_CATALOG.savedLists.find(row=>row.id===savedListControl.value);
-    if(!item)return;
-    sourceControl.value=item.source;updateCatalogPlatforms();
-    LIST_CATALOG.platform=item.platform;platformControl.value=item.platform;
-    $('#lc-genre').value=item.genre||'';$('#lc-query').value=item.query||'';
-    LIST_CATALOG.offset=0;loadListCatalogPage();
-  };
-  $('#lc-save-list').onclick=async event=>{
-    const button=event.currentTarget,name=$('#lc-list-name').value.trim();
-    if(!name){$('#lc-status').textContent='Enter a name for this curated list.';$('#lc-list-name').focus();return;}
-    button.disabled=true;
-    const saved=await j('/api/v1/catalog/lists',{method:'POST',
-      headers:{'content-type':'application/json'},
-      body:JSON.stringify({name,source:LIST_CATALOG.source,platform:LIST_CATALOG.platform,
-        genre:$('#lc-genre').value,query:$('#lc-query').value.trim()})})
-      .catch(()=>({ok:false,error:'Could not save this curated list.'}));
-    button.disabled=false;
-    if(!saved.ok){$('#lc-status').textContent=saved.error||'Could not save this curated list.';return;}
-    LIST_CATALOG.savedLists=[...LIST_CATALOG.savedLists.filter(row=>row.id!==saved.item.id),saved.item]
-      .sort((a,b)=>a.name.localeCompare(b.name));
-    savedListControl.innerHTML='<option value="">Choose a saved list</option>'
-      +LIST_CATALOG.savedLists.map(list=>`<option value="${esc(list.id)}">${esc(list.name)} — ${esc(String(list.platform||'').toUpperCase())}</option>`).join('');
-    savedListControl.value=saved.item.id;openSavedList.disabled=false;
-    $('#lc-list-name').value=saved.item.name;
-    $('#lc-status').textContent='Curated list saved. It stores these filters only; it does not add titles to Wanted.';
-  };
-  if(LIST_CATALOG.platform)loadListCatalogPage();
   document.querySelectorAll('[data-paste]').forEach(b=>b.onclick=async()=>{
     const s=await j('/api/v1/connect/sources').catch(()=>({paste_sources:{}}));
     const spec=(s.paste_sources||{})[b.dataset.paste];

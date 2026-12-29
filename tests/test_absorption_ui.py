@@ -1,7 +1,10 @@
 """The Questarr-absorption surfaces, as the rendered page carries them."""
 
+import re
+
 import pytest
 
+from romarr import ui
 from romarr.ui import page
 
 
@@ -160,3 +163,12 @@ def test_free_game_collector_toggles_a_separate_results_panel():
     assert '<button class="btn ghost" id="l-free-collector"' in html
     assert 'aria-controls="l-free-offers"' in html
     assert 'id="l-free-offers" style="margin-top:10px" aria-live="polite" hidden' in html
+
+
+def test_every_wire_helper_that_is_called_is_defined():
+    """An upstream merge once dropped a helper but kept its call, blanking Lists."""
+    script = ui.JS
+    called = set(re.findall(r"(?<![.\w])(wire[A-Z]\w*)\(", script))
+    defined = set(re.findall(r"(?:function\s+|(?:const|let)\s+)(wire[A-Z]\w*)", script))
+    assert called <= defined, sorted(called - defined)
+    assert "#lc-" not in script, "catalog controls are wired up but never rendered"
