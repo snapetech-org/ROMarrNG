@@ -5,6 +5,7 @@ with it, so these checks fail before anything is built or uploaded.
 """
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -15,10 +16,15 @@ _NUM = r"(0|[1-9][0-9]*)"
 TAG_RE = re.compile(rf"^v{_NUM}\.{_NUM}\.{_NUM}(?:-(alpha|beta|rc)\.{_NUM})?$")
 CSPROJ = "desktop/windows/ROMarr.Desktop.csproj"
 GRADLE = "desktop/android/app/build.gradle"
+APPLE = "desktop/apple/project.yml"
+COMPANION = "desktop/chrome-companion/manifest.json"
+WINDOWS_HELPER = "scripts/build-windows-desktop.ps1"
 _CSPROJ_VERSION = re.compile(r"<Version>([^<]+)</Version>")
 _GRADLE_NAME = re.compile(r"versionName\s*\(?\s*System\.getenv\('ROMARR_ANDROID_VERSION'\)\s*\?:\s*'([^']+)'")
 _GRADLE_CODE = re.compile(
     r"versionCode\s+Integer\.parseInt\(System\.getenv\('ROMARR_ANDROID_VERSION_CODE'\)\s*\?:\s*'(\d+)'\)")
+_APPLE_VERSION = re.compile(r'^\s+MARKETING_VERSION:\s+"([^"]+)"$', re.M)
+_WINDOWS_HELPER_VERSION = re.compile(r"\[string\]\$Version\s*=\s*'([^']+)'", re.M)
 
 
 class ReleaseError(Exception):
@@ -57,6 +63,27 @@ def gradle_defaults(text: str) -> tuple[str | None, int | None]:
     name = _GRADLE_NAME.search(text)
     code = _GRADLE_CODE.search(text)
     return (name.group(1) if name else None, int(code.group(1)) if code else None)
+
+
+def apple_version(text: str) -> str | None:
+    """The marketing version used by the generated iOS and macOS projects."""
+    found = _APPLE_VERSION.search(text)
+    return found.group(1).strip() if found else None
+
+
+def companion_version(text: str) -> str | None:
+    """The version embedded in the Chrome and Edge companion manifest."""
+    try:
+        version = json.loads(text).get("version")
+    except (json.JSONDecodeError, AttributeError):
+        return None
+    return version.strip() if isinstance(version, str) else None
+
+
+def windows_helper_version(text: str) -> str | None:
+    """The default version used by the Windows desktop build helper."""
+    found = _WINDOWS_HELPER_VERSION.search(text)
+    return found.group(1).strip() if found else None
 
 
 def read(root: Path, relative: str) -> str:
@@ -116,6 +143,15 @@ def check_versions(root: Path, version: str, previous_gradle: str | None = None)
     name, code = gradle_defaults(read(root, GRADLE))
     if name not in accepted:
         problems.append(f"{GRADLE} default versionName is {name}, the tag is {version}")
+    apple = apple_version(read(root, APPLE))
+    if apple not in accepted:
+        problems.append(f"{APPLE} MARKETING_VERSION is {apple}, the tag is {version}")
+    companion = companion_version(read(root, COMPANION))
+    if companion not in accepted:
+        problems.append(f"{COMPANION} version is {companion}, the tag is {version}")
+    helper = windows_helper_version(read(root, WINDOWS_HELPER))
+    if helper not in accepted:
+        problems.append(f"{WINDOWS_HELPER} default version is {helper}, the tag is {version}")
     if code is None:
         problems.append(f"{GRADLE} has no default versionCode the pipeline can read")
     elif previous_gradle is not None:

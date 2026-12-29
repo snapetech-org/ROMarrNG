@@ -39,6 +39,9 @@ GRADLE = """ defaultConfig {
   versionName (System.getenv('ROMARR_ANDROID_VERSION') ?: '%s')
  }"""
 CSPROJ = "<Project><PropertyGroup><Version>%s</Version></PropertyGroup></Project>"
+APPLE = 'settings:\n  base:\n    MARKETING_VERSION: "%s"\n'
+COMPANION = '{"manifest_version": 3, "version": "%s"}\n'
+WINDOWS_HELPER = "    [string]$Version = '%s',\n"
 
 
 def facts(**changes):
@@ -63,13 +66,22 @@ def packaging_tree(tmp_path):
 
 
 def source_tree(root: Path, version: str, code: int) -> Path:
-    """The two files the version guard reads, written at ``root``."""
+    """The release version files the version guard reads, written at ``root``."""
     gradle = root / versions.GRADLE
     gradle.parent.mkdir(parents=True, exist_ok=True)
     gradle.write_text(GRADLE % (code, version), encoding="utf-8")
     csproj = root / versions.CSPROJ
     csproj.parent.mkdir(parents=True, exist_ok=True)
     csproj.write_text(CSPROJ % version, encoding="utf-8")
+    apple = root / versions.APPLE
+    apple.parent.mkdir(parents=True, exist_ok=True)
+    apple.write_text(APPLE % version, encoding="utf-8")
+    companion = root / versions.COMPANION
+    companion.parent.mkdir(parents=True, exist_ok=True)
+    companion.write_text(COMPANION % version, encoding="utf-8")
+    helper = root / versions.WINDOWS_HELPER
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    helper.write_text(WINDOWS_HELPER % version, encoding="utf-8")
     return root
 
 
@@ -94,10 +106,13 @@ def test_prereleases_are_flagged():
 
 
 def test_the_real_sources_name_one_version():
-    """The release PR bumps both together; drift here is what the guard exists to catch."""
+    """The release PR keeps all platform and companion versions aligned."""
     project = versions.csproj_version((ROOT / versions.CSPROJ).read_text(encoding="utf-8"))
     name, code = versions.gradle_defaults((ROOT / versions.GRADLE).read_text(encoding="utf-8"))
-    assert project and project == name
+    apple = versions.apple_version((ROOT / versions.APPLE).read_text(encoding="utf-8"))
+    companion = versions.companion_version((ROOT / versions.COMPANION).read_text(encoding="utf-8"))
+    helper = versions.windows_helper_version((ROOT / versions.WINDOWS_HELPER).read_text(encoding="utf-8"))
+    assert project and project == name == apple == companion == helper
     assert isinstance(code, int) and code > 0
 
 
@@ -113,6 +128,19 @@ def test_every_mismatch_is_named(tmp_path):
         versions.check_versions(tmp_path, "1.5.0")
     message = str(error.value)
     assert "<Version> is 1.3.0" in message and "versionName is 1.4.0" in message
+
+
+@pytest.mark.parametrize("relative,content,problem", [
+    (versions.APPLE, APPLE % "1.4.0", "MARKETING_VERSION is 1.4.0"),
+    (versions.COMPANION, COMPANION % "1.4.0", "version is 1.4.0"),
+    (versions.WINDOWS_HELPER, WINDOWS_HELPER % "1.4.0", "default version is 1.4.0"),
+])
+def test_every_shipped_app_version_must_match_the_tag(tmp_path, relative, content, problem):
+    source_tree(tmp_path, "1.5.0", 7)
+    path = tmp_path / relative
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ReleaseError, match=problem):
+        versions.check_versions(tmp_path, "1.5.0")
 
 
 def test_a_version_code_that_does_not_increase_is_refused(tmp_path):

@@ -6,7 +6,7 @@ inside the application's private files directory. Python is included in the APK:
 there is no Termux, Docker, browser server, or separately installed Python requirement.
 Internet sources and remote servers still require a network connection.
 
-Minimum Android version: Android 7.0 (API 24). Target/compile API: 36.
+Minimum Android version: Android 7.0 (API 24). Target API: 36; compile API: 37.
 Packaged architectures: ARM64 and x86_64. This is an installable Android application,
 including on compatible Android desktop environments; it is not a Linux desktop binary.
 

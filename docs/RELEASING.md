@@ -7,9 +7,14 @@ certification, and public rollout follow each store's process.
 ## What you do
 
 1. Open the **release PR**: raise `versionCode` and `versionName` in
-   `desktop/android/app/build.gradle` and `<Version>` in
-   `desktop/windows/ROMarr.Desktop.csproj`. Update the README when an install
-   path, a supported platform, or a feature it describes changes. Merge the PR.
+   `desktop/android/app/build.gradle`, `<Version>` in
+   `desktop/windows/ROMarr.Desktop.csproj`, and `MARKETING_VERSION` plus
+   `CURRENT_PROJECT_VERSION` in `desktop/apple/project.yml`. Set the Chrome
+   Companion `version` in `desktop/chrome-companion/manifest.json`, and keep
+   the Windows build helper's default version aligned. The release preflight
+   checks Android, Windows, Apple and Companion versions against the tag.
+   Update the README when an install path, a supported platform, or a feature
+   it describes changes. Merge the PR.
 2. Publish the release on the merge commit (use its full SHA, a short one is rejected):
 
    ```bash

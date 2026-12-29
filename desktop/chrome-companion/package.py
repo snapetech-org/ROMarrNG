@@ -2,6 +2,7 @@
 """Build a deterministic Chrome Web Store ZIP for ROMarrNG Companion."""
 from __future__ import annotations
 
+import json
 import sys
 import zipfile
 from pathlib import Path
@@ -37,8 +38,16 @@ def package(output: Path) -> Path:
     return output
 
 
+def default_output() -> Path:
+    manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
+    version = manifest.get("version")
+    if not isinstance(version, str) or not version:
+        raise ValueError("Companion manifest has no version")
+    return ROOT / f"romarrng-chrome-companion-{version}.zip"
+
+
 def main(argv: list[str]) -> int:
-    out = Path(argv[1]) if len(argv) > 1 else ROOT / "romarrng-chrome-companion-0.16.2.zip"
+    out = Path(argv[1]) if len(argv) > 1 else default_output()
     package(out)
     print(f"Packaged {out}")
     return 0

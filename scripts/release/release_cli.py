@@ -63,7 +63,8 @@ def cmd_resolve(args) -> None:
     previous = rel_versions.previous_stable_tag(rel_versions.git_tags(root), parts["version"])
     previous_gradle = rel_versions.git_show(root, previous, rel_versions.GRADLE) if previous else None
     checked = rel_versions.check_versions(root, parts["version"], previous_gradle)
-    print(f"PASS: {args.tag} matches {rel_versions.CSPROJ} and {rel_versions.GRADLE}"
+    print(f"PASS: {args.tag} matches {rel_versions.CSPROJ}, {rel_versions.GRADLE}, "
+          f"{rel_versions.APPLE}, {rel_versions.COMPANION} and {rel_versions.WINDOWS_HELPER}"
           f" (versionCode {checked['version_code']}, previous release {previous or 'none'}).")
     emit(version=parts["version"], prerelease=parts["prerelease"], version_code=checked["version_code"])
 

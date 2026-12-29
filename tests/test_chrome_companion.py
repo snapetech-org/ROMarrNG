@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import runpy
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,11 @@ def test_companion_packages_reproducibly(tmp_path: Path):
         assert "app.js" in names
         assert "popup.html" in names
         assert "package.py" not in names
+
+
+def test_companion_default_package_name_tracks_manifest_version():
+    package = runpy.run_path(str(EXT_DIR / "package.py"))
+    assert package["default_output"]().name == "romarrng-chrome-companion-0.17.0.zip"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
