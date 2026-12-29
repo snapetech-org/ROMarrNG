@@ -14,10 +14,11 @@
 #### Fixed and hardened
 
 - **Compatibility:** RomM 5.5.2 is now the minimum supported version. The live contract checks content and soundtrack transfers as well as the library API.
-- **Security:** Requires verified OIDC tokens, validates plugin payloads, isolates OAuth callbacks, bounds archive member and total expansion sizes, screens unsafe archive inputs, and tightens integration TLS and artifact downloads.
+- **Security:** Requires verified OIDC tokens, validates plugin payloads, isolates OAuth callbacks, bounds archive member and total expansion sizes, screens unsafe archive inputs, and tightens integration TLS, artifact downloads, and support-bundle secret redaction.
 - **Imports and updates:** Preserves queue and state records across retries, rejects wrong-platform downloads, and avoids applying updates that contain no changes.
-- **Library health:** Scans every configured library folder, reports partial coverage, and avoids duplicate Windows Doctor counts across mount views.
-- **RetroAchievements:** Checks supported file hashes and adds repair, revision, and patch workflows with bounded downloads and safer replacement cleanup.
+- **Library health:** Scans every configured library folder, reports partial coverage, avoids duplicate Windows Doctor counts across mount views, and logs bounded operation outcomes with elapsed time.
+- **RetroAchievements:** Checks supported file hashes and adds repair, revision, and patch workflows with bounded downloads and safer replacement cleanup. Patch deadlines hold during slow reads, incomplete title lookups are counted as skipped, and platform changes clear stale picked hashes.
+- **Send To:** Reports uncertain state-storage durability clearly while keeping in-memory settings aligned with the visible state file.
 - **Settings and Hub:** Prevents duplicate or stale Settings saves, advances tag-installed catalogue plugins during updates, and reports accurate update results.
 - **SeerrNG:** Requests carried through an RSS handoff now move to downloading after the download client accepts them.
 - **Search and Hub:** Searches Latin titles with and without accents, keeps uncertain title-only platform matches available for manual selection, and gives multi-file downloads their own folder when a plugin did not supply one.
@@ -35,10 +36,16 @@ Upstream ROMarr contributors suggested or contributed these changes to that proj
 - [@stewartspicer](https://github.com/stewartspicer) contributed the Archive.org platform evidence and accented-title search behavior in [PR #870](https://github.com/BlizzHacker/romarr/pull/870). The default preinstalled plugin remains v0.4.1 and does not yet send the metadata needed to activate platform evidence.
 - [@BlizzHacker](https://github.com/BlizzHacker) contributed the cached status counts and download summary fields in [PR #867](https://github.com/BlizzHacker/romarr/pull/867).
 - [@TenchiMisaki](https://github.com/TenchiMisaki) contributed all-folder health coverage in [PR #856](https://github.com/BlizzHacker/romarr/pull/856), health-report improvements in [PR #861](https://github.com/BlizzHacker/romarr/pull/861), backup and setup diagnostics in [PR #862](https://github.com/BlizzHacker/romarr/pull/862), and Windows Doctor and Settings fixes in [PR #869](https://github.com/BlizzHacker/romarr/pull/869).
+- [@TenchiMisaki](https://github.com/TenchiMisaki) contributed health outcome logging and support-bundle privacy hardening in the still-open upstream [PR #872](https://github.com/BlizzHacker/romarr/pull/872); ROMarrNG independently adapted and verified these changes.
+- [@fativi](https://github.com/fativi) contributed RetroAchievements patch-deadline, repair-status, and Manual Import follow-ups in the still-open upstream [PR #874](https://github.com/BlizzHacker/romarr/pull/874); ROMarrNG independently adapted and verified them.
 - [@BlizzHacker](https://github.com/BlizzHacker) contributed the RomM scan wait in [PR #860](https://github.com/BlizzHacker/romarr/pull/860), reported by the automated [issue #857](https://github.com/BlizzHacker/romarr/issues/857), Hub plugin update fixes in [PR #866](https://github.com/BlizzHacker/romarr/pull/866), and the CI evidence timeout in [PR #868](https://github.com/BlizzHacker/romarr/pull/868).
 - [dependabot[bot]](https://github.com/apps/dependabot) contributed upstream dependency updates in [PR #849](https://github.com/BlizzHacker/romarr/pull/849), [#850](https://github.com/BlizzHacker/romarr/pull/850), [#851](https://github.com/BlizzHacker/romarr/pull/851), [#852](https://github.com/BlizzHacker/romarr/pull/852), [#853](https://github.com/BlizzHacker/romarr/pull/853), [#854](https://github.com/BlizzHacker/romarr/pull/854), and [#855](https://github.com/BlizzHacker/romarr/pull/855). ROMarrNG independently applied the compatible dependency and CI updates.
 
-See [UPSTREAM_ATTRIBUTION.md](UPSTREAM_ATTRIBUTION.md) for the complete source audit and explicit dispositions. The upstream 1.32.2 release-number bump in [PR #871](https://github.com/BlizzHacker/romarr/pull/871) by [@BlizzHacker](https://github.com/BlizzHacker) is superseded by ROMarrNG's own 0.17.0 release numbering.
+### Upstream work not shipped in ROMarrNG 0.17.0
+
+- [@BlizzHacker](https://github.com/BlizzHacker) contributed the upstream 1.32.2 release-number and package-manifest updates in [PR #871](https://github.com/BlizzHacker/romarr/pull/871) and [PR #873](https://github.com/BlizzHacker/romarr/pull/873). They are superseded by ROMarrNG's independent 0.17.0 version and fork-owned package manifests.
+
+See [UPSTREAM_ATTRIBUTION.md](UPSTREAM_ATTRIBUTION.md) for the complete source audit and explicit dispositions.
 
 ## [0.16.2] - 2026-12-22
 
