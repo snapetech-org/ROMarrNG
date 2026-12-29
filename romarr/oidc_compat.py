@@ -22,11 +22,10 @@ Security, because a login flow is an attack surface:
     **nonce** binds the id_token to that same request (token replay). Both are
     generated here, sent through the IdP, and checked on return. Neither is
     ever accepted from the caller.
-  * The id_token signature is verified against the IdP's JWKS with
-    `cryptography` when it is installed. When it is not, ROMarr falls back to
-    the trust model OIDC Core §3.1.3.7 allows — the token arrived directly from
-    the token endpoint over TLS — but ONLY over https, and it says so loudly.
-    An http issuer with no verifier is refused: there is no channel to trust.
+  * The id_token signature must be verified against the IdP's JWKS with
+    `cryptography` for asymmetric algorithms. A TLS connection does not
+    replace signature verification; if the verifier is unavailable, sign-in
+    fails closed.
   * Claims are validated, not assumed: iss must equal the configured issuer,
     aud must contain our client_id, exp must be in the future, nonce must
     match. A token that fails any of these is rejected.
@@ -385,8 +384,8 @@ class OidcClient:
         if not self.verify_signature:
             if required:
                 raise OidcError("account roles require OIDC signature verification")
-            log.warning("OIDC signature verification is DISABLED by config")
-            return
+            raise OidcError(
+                "OIDC signature verification is disabled; enable it to sign in")
         # HS256: signed with the client secret. Verifyable with stdlib.
         if alg == "HS256":
             if not self.client_secret:
@@ -399,35 +398,18 @@ class OidcClient:
             if not hmac.compare_digest(expected, signature):
                 raise OidcError("id_token HMAC signature is invalid")
             return
-        # RS256/ES256/etc: need `cryptography`. Try to verify properly.
+        # RS256/ES256/etc: require `cryptography`; TLS is not a substitute.
         try:
-            import cryptography  # noqa: F401
-            have_crypto = True
-        except Exception:                       # noqa: BLE001
-            have_crypto = False
-        if have_crypto:
             self._verify_asymmetric(id_token, header, sig_b64, alg)
-            return
-        if required:
-            raise OidcError("account roles require cryptography to verify asymmetric OIDC signatures")
-        # Existing deployments can use channel trust over HTTPS.
-        if self.token_url.startswith("https://") and \
-                self.issuer.startswith("https://"):
-            log.warning(
-                "OIDC id_token signature NOT verified (cryptography is not "
-                "installed); relying on the TLS channel to %s. Install "
-                "'cryptography' for real RS256 verification.", self.issuer)
-            return
-        raise OidcError(
-            "cannot verify the id_token signature: 'cryptography' is not "
-            "installed and the issuer is not https, so there is no trusted "
-            "channel to fall back to. Install cryptography, or use an https "
-            "issuer.")
+        except ImportError as exc:
+            raise OidcError(
+                "cannot verify the id_token signature: install cryptography "
+                "to use asymmetrically signed OIDC tokens") from exc
 
     def _verify_asymmetric(self, id_token: str, header: dict, sig_b64: str,
                            alg: str) -> None:
         from cryptography.hazmat.primitives import hashes, serialization
-        from cryptography.hazmat.primitives.asymmetric import padding, ec, rsa
+        from cryptography.hazmat.primitives.asymmetric import padding, ec, rsa, utils
         from cryptography.exceptions import InvalidSignature
 
         kid = header.get("kid")
@@ -451,14 +433,25 @@ class OidcClient:
                 public.verify(signature, signing_input.encode(),
                               padding.PKCS1v15(), hashalg)
             elif kty == "EC" and alg in ("ES256", "ES384", "ES512"):
+                curve_names = {"ES256": "P-256", "ES384": "P-384", "ES512": "P-521"}
+                widths = {"ES256": 32, "ES384": 48, "ES512": 66}
+                curve_name = curve_names[alg]
+                if jwk.get("crv") != curve_name:
+                    raise OidcError(f"{alg} requires a {curve_name} key")
+                width = widths[alg]
+                if len(signature) != width * 2:
+                    raise OidcError(f"{alg} signature must be {width * 2} bytes")
                 curve = {"P-256": ec.SECP256R1, "P-384": ec.SECP384R1,
-                         "P-521": ec.SECP521R1}[jwk.get("crv")]()
+                         "P-521": ec.SECP521R1}[curve_name]()
                 x = int.from_bytes(b64url_decode(jwk["x"]), "big")
                 y = int.from_bytes(b64url_decode(jwk["y"]), "big")
                 public = ec.EllipticCurvePublicNumbers(x, y, curve).public_key()
                 hashalg = {"ES256": hashes.SHA256, "ES384": hashes.SHA384,
                            "ES512": hashes.SHA512}[alg]()
-                public.verify(signature, signing_input.encode(),
+                raw_signature = utils.encode_dss_signature(
+                    int.from_bytes(signature[:width], "big"),
+                    int.from_bytes(signature[width:], "big"))
+                public.verify(raw_signature, signing_input.encode(),
                               ec.ECDSA(hashalg))
             else:
                 raise OidcError(f"unsupported id_token alg {alg!r} / key type "

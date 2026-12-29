@@ -218,6 +218,16 @@ def test_valid_ecdsa_id_token_verifies_against_jwks(
     assert client.verify_id_token(token, "NONCE", require_signature=True)["groups"] == ["members"]
 
 
+def test_ecdsa_algorithm_rejects_a_jwk_on_the_wrong_curve(monkeypatch):
+    client = _client()
+    jwk = {"kty": "EC", "kid": "ec-key", "use": "sig", "crv": "P-384",
+           "x": b64url_encode(b"x" * 48), "y": b64url_encode(b"y" * 48)}
+    monkeypatch.setattr(client, "jwks", lambda: {"keys": [jwk]})
+    with pytest.raises(OidcError, match="ES256 requires a P-256 key"):
+        client._verify_signature("header.payload.signature",
+                                 {"alg": "ES256", "kid": "ec-key"}, "", required=True)
+
+
 # -- a missing verifier must fail closed -------------------------------------
 
 @pytest.mark.parametrize("require_signature", [False, True])
@@ -225,7 +235,7 @@ def test_asymmetric_verification_requires_crypto(monkeypatch, require_signature)
     client = _client(token_url="https://idp.example.com/token/")
 
     def no_crypto(name, *args, **kwargs):
-        if name == "cryptography":
+        if name == "cryptography" or name.startswith("cryptography."):
             raise ImportError("not installed")
         return real_import(name, *args, **kwargs)
 
@@ -234,10 +244,8 @@ def test_asymmetric_verification_requires_crypto(monkeypatch, require_signature)
     head = b64url_encode(json.dumps({"alg": "RS256", "kid": "k"}).encode())
     payload = b64url_encode(json.dumps(_claims()).encode())
     tok = f"{head}.{payload}.c2ln"          # signature never checked here
-    claims = client.verify_id_token(tok, "NONCE")
-    assert claims["sub"] == "42"
-    with pytest.raises(OidcError, match="account roles require cryptography"):
-        client.verify_id_token(tok, "NONCE", require_signature=True)
+    with pytest.raises(OidcError, match="install cryptography"):
+        client.verify_id_token(tok, "NONCE", require_signature=require_signature)
 
 
 def test_rs256_without_cryptography_over_http_is_refused(monkeypatch):
@@ -245,7 +253,7 @@ def test_rs256_without_cryptography_over_http_is_refused(monkeypatch):
                         token_url="http://idp.lan/o/romarr/token/")
 
     def no_crypto(name, *args, **kwargs):
-        if name == "cryptography":
+        if name == "cryptography" or name.startswith("cryptography."):
             raise ImportError("not installed")
         return real_import(name, *args, **kwargs)
 
@@ -254,20 +262,8 @@ def test_rs256_without_cryptography_over_http_is_refused(monkeypatch):
     head = b64url_encode(json.dumps({"alg": "RS256"}).encode())
     payload = b64url_encode(json.dumps(
         _claims(iss="http://idp.lan/o/romarr/")).encode())
-    with pytest.raises(OidcError, match="cannot verify"):
-        client.verify_id_token(f"{head}.{payload}.c2ln", "NONCE")
-
-
-@pytest.mark.parametrize("required", [False, True])
-def test_missing_asymmetric_verifier_reports_install_guidance(monkeypatch, required):
-    client = _client(token_url="https://idp.example.com/token/")
-
-    def unavailable(*args):
-        raise ImportError("cryptography unavailable")
-
-    monkeypatch.setattr(client, "_verify_asymmetric", unavailable)
     with pytest.raises(OidcError, match="install cryptography"):
-        client._verify_signature("", {"alg": "RS256"}, "", required=required)
+        client.verify_id_token(f"{head}.{payload}.c2ln", "NONCE")
 
 
 # -- the authenticate flow ----------------------------------------------------
