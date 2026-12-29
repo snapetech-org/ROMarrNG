@@ -2689,20 +2689,20 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
         try:
             with staging_dir(target_dir) as staging:
                 staged_dir = Path(staging)
-                # Digital installers must retain their internal path layout,
-                # including subdirectories with data/configuration files, and
-                # so must console folder layouts (Xbox 360 GoD/XBLA/XEX),
-                # relative to the set's own root. Other multi-file ROMs
-                # retain their established flat layout.
+                # Digital installers and console folder layouts must retain
+                # their internal path layout, including subdirectories with
+                # data/configuration files, relative to the set's own root.
+                # Other multi-file ROMs retain their established flat layout.
                 written: dict[str, str] = {}
                 folded: dict[str, str] = {}
                 folded_dirs: set[str] = set()
                 for member in chosen.members:
-                    if chosen.preserve_paths and chosen.root:
+                    if chosen.preserve_paths:
                         relative = member.replace("\\", "/")
-                        prefix = chosen.root.replace("\\", "/").rstrip("/") + "/"
-                        if relative.casefold().startswith(prefix.casefold()):
-                            relative = relative[len(prefix):]
+                        if chosen.root:
+                            prefix = chosen.root.replace("\\", "/").rstrip("/") + "/"
+                            if relative.casefold().startswith(prefix.casefold()):
+                                relative = relative[len(prefix):]
                     else:
                         relative = _set_member_path(member, chosen, platform)
                     path = Path(relative)

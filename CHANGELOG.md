@@ -6,7 +6,7 @@
 
 #### Added
 
-- **Libraries:** Imports Xbox 360 Games on Demand, XBLA and extracted XEX layouts, groups multi-disc games, shows folder-library covers, and recognizes more console folder layouts.
+- **Libraries:** Imports Xbox 360 Games on Demand, XBLA and extracted XEX layouts, preserves folder-game file structure, groups multi-disc games, shows folder-library covers, and recognizes more console layouts.
 - **Search and downloads:** Adds Gopeed, JDownloader and pyLoad clients, plugin-first download handling, alternative and localized title matching, and live queue progress across downloaders.
 - **Workflow:** Adds bulk wanted and queue actions, setup guidance, additional emulator targets, and seasonal themes.
 - **State and databases:** Adds MariaDB and PostgreSQL support with TLS options and stores state records in queryable tables.
