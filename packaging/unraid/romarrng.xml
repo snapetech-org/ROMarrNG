@@ -8,8 +8,8 @@
   <Privileged>false</Privileged>
   <Icon>https://raw.githubusercontent.com/snapetech-org/ROMarrNG/main/packaging/unraid/icon.png?version=0.11.1-ng-badge</Icon>
   <WebUI>http://[IP]:[PORT:6868]/</WebUI>
-  <Overview>Independently maintained ROMarrNG fork by Snapetech, based on ROMarr by BlizzHacker / MOVE WEIGHT.</Overview>
-  <Description>ROMarrNG is a standalone ROM manager and independently maintained fork of ROMarr, maintained by BlizzHacker / MOVE WEIGHT. It uses its own ROMarrNG branding, package, releases, and support. It is not an official ROMarr release and is not supported by the ROMarr maintainers. SeerrNG is optional. The default folder library uses the mapped /roms path and needs no separate library server. The main image includes Playwright and Chromium for Headless Browser downloads; leave Browser Host blank. Open ROMarrNG to set its password, indexers, and download client, then configure its API key in SeerrNG if desired.</Description>
+  <Overview>ROMarrNG is Snapetech's independently maintained fork of ROMarr (the upstream project by BlizzHacker / MOVE WEIGHT).</Overview>
+  <Description>ROMarrNG is Snapetech's independently maintained fork of ROMarr (the upstream project by BlizzHacker / MOVE WEIGHT). It uses independent ROMarrNG branding, packaging, releases, and support. It is not an official ROMarr release and is not supported by the ROMarr maintainers. SeerrNG is optional. The default folder library uses the mapped /roms path and needs no separate library server. The main image includes Playwright and Chromium for Headless Browser downloads; leave Browser Host blank. Open ROMarrNG to set its password, indexers, and download client, then configure its API key in SeerrNG if desired.</Description>
   <Support>https://github.com/snapetech-org/ROMarrNG/issues</Support>
   <Project>https://github.com/snapetech-org/ROMarrNG</Project>
   <TemplateURL>https://raw.githubusercontent.com/snapetech-org/ROMarrNG/main/packaging/unraid/romarrng.xml</TemplateURL>
