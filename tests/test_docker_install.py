@@ -300,6 +300,16 @@ def test_both_images_build_igir_from_the_same_lockfile():
         assert "npm ci --prefix /opt/romarr/igir --omit=dev" in dockerfile
 
 
+def test_standard_image_builds_rom_hub_from_a_copied_hash_locked_file():
+    """The dependency lock must exist in the builder before pip reads it."""
+    body = DOCKERFILE.read_text(encoding="utf-8")
+    copy = next(line for line in body.splitlines()
+                if line.startswith("COPY ") and "locks/browser-build.txt" in line)
+    assert copy.endswith(" /tmp/"), "the browser build lock is not copied into the builder"
+    assert "--require-hashes -r /tmp/browser-build.txt" in body, (
+        "the ROM Hub build points pip at a file that the Docker stage does not copy")
+
+
 def test_browser_image_preserves_a_client_only_venv_and_sqlite_fix():
     """The Ubuntu browser edition ships the driver, not its build tooling or Chromium."""
     browser = (ROOT / "Dockerfile.browser").read_text(encoding="utf-8")

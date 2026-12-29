@@ -37,7 +37,7 @@ RUN set -eu; \
 # with the browser image, without contacting an index or resolving dependencies.
 RUN python -m venv /tmp/rom-hub-build \
  && /tmp/rom-hub-build/bin/python -m pip install --isolated --no-cache-dir \
-      --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r /tmp/rom-hub-build.txt
+      --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r /tmp/browser-build.txt
 ADD --checksum=sha256:b9729989e905826ae0ae3db6b0d38b6fc228d8ea806298757af42eb3875de3fb https://codeload.github.com/BlizzHacker/rom-hub/tar.gz/da5a1811bac2e477e87bdb026f311d3ff9cf834f /tmp/rom-hub.tar.gz
 RUN --network=none /tmp/rom-hub-build/bin/python -m pip wheel --isolated \
       --no-cache-dir --no-index --no-deps --no-build-isolation \
