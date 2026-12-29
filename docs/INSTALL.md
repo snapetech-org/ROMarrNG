@@ -345,7 +345,7 @@ instructions for their own installation method.
 
 ## From source
 
-Python 3.11 or newer and Git are required. These commands use a Linux/macOS shell and keep the app's state inside the checkout:
+Python 3.12 or newer and Git are required. These commands use a Linux/macOS shell and keep the app's state inside the checkout:
 
 ```bash
 git clone https://github.com/snapetech-org/ROMarrNG.git
@@ -502,9 +502,9 @@ reuse retired plans.
 
 ## Windows source install
 
-This is the advanced source route. For normal use, choose the [Windows app](#windows-app) above. The source checkout includes a foreground PowerShell helper and requires Python 3.11+ and Git. Docker Desktop is another option if you already use it.
+This is the advanced source route. For normal use, choose the [Windows app](#windows-app) above. The source checkout includes a foreground PowerShell helper and requires Python 3.12+ and Git. Docker Desktop is another option if you already use it.
 
-1. Install Python **3.11 or newer** and Git. Confirm `py -3 --version` and `git --version` work in PowerShell.
+1. Install Python **3.12 or newer** and Git. Confirm `py -3 --version` and `git --version` work in PowerShell.
 2. Clone the repository into a folder where you want the checkout and virtual environment to live.
 3. Run the launcher. The example keeps state and ROMs on `D:`; choose existing locations appropriate for your PC.
 

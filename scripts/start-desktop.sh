@@ -59,11 +59,11 @@ VENV_DIR="${VENV_DIR:-${REPO_DIR}/.venv-${PLATFORM}}"
 mkdir -p "$(dirname -- "${ROMARR_DATA}")"
 mkdir -p "${LIBRARY_DIR}"
 
-# Locate Python 3.11+
+# Locate Python 3.12+
 PYTHON_BIN=""
-for candidate in python3.13 python3.12 python3.11 python3 python; do
+for candidate in python3.13 python3.12 python3 python; do
     if command -v "${candidate}" >/dev/null 2>&1; then
-        if "${candidate}" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+        if "${candidate}" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then
             PYTHON_BIN="$(command -v "${candidate}")"
             break
         fi
@@ -71,8 +71,8 @@ for candidate in python3.13 python3.12 python3.11 python3 python; do
 done
 
 if [ -z "${PYTHON_BIN}" ]; then
-    echo "Error: Python 3.11 or newer is required to run ROMarr standalone." >&2
-    echo "Please install Python 3.11+ or run via Docker / flatpak." >&2
+    echo "Error: Python 3.12 or newer is required to run ROMarr standalone." >&2
+    echo "Please install Python 3.12+ or run via Docker / flatpak." >&2
     exit 1
 fi
 

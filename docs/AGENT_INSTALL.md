@@ -16,7 +16,7 @@ Follow these steps in order. **Never modify files, start containers, or expose p
 
 Detect what is already available on the machine:
 - OS and CPU architecture (`uname -a` or Windows version).
-- Whether `docker` / `docker compose`, Proxmox VE (`pct`), Homebrew (`brew`), or Python 3.11+ is installed.
+- Whether `docker` / `docker compose`, Proxmox VE (`pct`), Homebrew (`brew`), or Python 3.12+ is installed.
 - Whether port `6868` is free.
 - Existing sibling containers or services the user may already run: **RomM**, **Prowlarr**, **qBittorrent**, **Transmission**, **SABnzbd**, **NZBGet**, **JDownloader 2**, **ClamAV**, or a reverse proxy (**Caddy**, **Traefik**, **Nginx**, **Cloudflare Tunnel**).
 - Existing ROM and download folders (so paths match the download client from day one).
@@ -26,7 +26,7 @@ Summarize what you found and ask the user to choose one install method:
 1. **Docker Compose** (recommended for Linux, macOS, NAS, and Docker Desktop)
 2. **Proxmox VE LXC** (`proxmox/ct/romarr.sh`)
 3. **Native Desktop / Mobile** (Windows Store / Winget / ZIP, macOS/iOS TestFlight, Android APK, Homebrew)
-4. **From source** (Python 3.11+)
+4. **From source** (Python 3.12+)
 
 ### 2. Confirm paths, permissions, and port
 

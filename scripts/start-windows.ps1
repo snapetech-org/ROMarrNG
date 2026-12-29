@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-Run ROMarr in the foreground on Windows with Python 3.11 or newer.
+Run ROMarr in the foreground on Windows with Python 3.12 or newer.
 .DESCRIPTION
 Run from a downloaded or cloned ROMarr checkout. Dependencies are installed in
 an isolated environment on first launch, when requirements change, or when
@@ -74,16 +74,16 @@ if (-not (Test-Path -LiteralPath $venvPython)) {
     } elseif (Get-Command python -ErrorAction SilentlyContinue) {
         $pythonCommand = (Get-Command python).Source
     } else {
-        throw 'Install Python 3.11 or newer from python.org, then rerun this command. You can select it with -PythonPath.'
+        throw 'Install Python 3.12 or newer from python.org, then rerun this command. You can select it with -PythonPath.'
     }
-    & $pythonCommand @pythonArgs -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'
-    if ($LASTEXITCODE -ne 0) { throw 'ROMarr needs Python 3.11 or newer. Select it with -PythonPath.' }
+    & $pythonCommand @pythonArgs -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'
+    if ($LASTEXITCODE -ne 0) { throw 'ROMarr needs Python 3.12 or newer. Select it with -PythonPath.' }
     Write-Host "Creating Python environment: $VenvDirectory"
     & $pythonCommand @pythonArgs -m venv $VenvDirectory
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the Python environment.' }
 }
-& $venvPython -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'
-if ($LASTEXITCODE -ne 0) { throw 'This environment needs Python 3.11 or newer. Select another -VenvDirectory.' }
+& $venvPython -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'
+if ($LASTEXITCODE -ne 0) { throw 'This environment needs Python 3.12 or newer. Select another -VenvDirectory.' }
 
 $requirementsHash = (Get-FileHash -LiteralPath $requirements -Algorithm SHA256).Hash
 $marker = Join-Path $VenvDirectory '.romarr-requirements.sha256'

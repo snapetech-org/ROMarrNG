@@ -8,7 +8,9 @@ identical scanner-compatible mirror. Test and build environments have separate
 `requirements-runtime-base.in`/`.lock` pair pins pip and setuptools in the build
 stage so patched tooling replaces outdated copies shipped by the Python base
 image while dependencies are installed. Runtime pip is removed from the final
-image. Python 3.12+ is required by the included ROM Hub version.
+image. Native source installs require Python 3.12+ for the included ROM Hub
+version. The Proxmox LXC updater retains a Python 3.11 compatibility path that
+omits ROM Hub.
 
 Regenerate the runtime, test, browser, Windows, fuzzer, CI, connector, Apple,
 and Alpine locks with the repository's pinned `uv` container. Review every

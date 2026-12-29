@@ -447,7 +447,7 @@ def test_lxc_prepare_reads_rom_hub_pin_from_locks_and_falls_back_to_dockerfile(t
 
 
 def test_lxc_prepare_omits_rom_hub_on_python_311(tmp_path, monkeypatch):
-    """On supported Python 3.11, _prepare skips ROM Hub without requiring a pin."""
+    """The LXC compatibility path skips ROM Hub on Python 3.11."""
     monkeypatch.setattr(lxc_update.sys, "version_info", (3, 11, 9))
     rev = "b" * 40
     txn = tmp_path / "txn-py311"

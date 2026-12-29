@@ -8,6 +8,8 @@ The backend suite passed **2,504 tests** at commit `29996e7`, with four skips an
 
 The active production site was updated and inspected through its normal sign-in. The Setup Guide and plugin page rendered against the existing configuration. This does not establish that every external service or game works on every system. Microsoft Store certification and physical Xbox testing remain separate checks.
 
+The October source-helper run predates the current ROM Hub dependency and records its then-supported Python 3.11 lane. Current native source installs require Python 3.12 or newer, and the Windows and connector compatibility lanes now test Python 3.12 and 3.13.
+
 ## Historical integration checks
 
 The following older records describe the environment and scope tested then.
