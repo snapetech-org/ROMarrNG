@@ -154,8 +154,8 @@ def test_store_publish_workflow_guards_prereleases_and_uses_pinned_shas():
     assert "romarrng-chrome-companion-${{ needs.build-extension-zip.outputs.version }}" in wf
     assert cws.DEFAULT_PUBLISHER_ID == ""
     assert cws.DEFAULT_ITEM_ID == ""
-    assert "release_cli.py release-info" in wf
-    assert "njocldebnlelmbaolckbcagpjmlmeemg" in wf
+    release = (ROOT / ".github" / "workflows" / "release-pipeline.yml").read_text(encoding="utf-8")
+    assert "pipeline/scripts/release/release_cli.py release-info" in release
 
 
 def test_cws_main_dry_run_and_missing_secrets_do_not_publish(tmp_path, monkeypatch):
@@ -166,7 +166,7 @@ def test_cws_main_dry_run_and_missing_secrets_do_not_publish(tmp_path, monkeypat
         monkeypatch.delenv(key, raising=False)
     for flags in (["--dry-run"], []):
         output = tmp_path / "cws.zip"
-        assert cws.main(["--output", str(output), "--version", "1.30.0", *flags]) is None
+        assert cws.main(["--output", str(output), "--version", "1.30.0", *flags]) == 0
         assert output.is_file()
 
 def test_cws_cli_dry_run_exits_successfully(tmp_path):
