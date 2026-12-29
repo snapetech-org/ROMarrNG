@@ -2929,9 +2929,6 @@
   "Nothing is set up to search with": "Tiada sumber carian dikonfigurasi",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "Tanpa Prowlarr atau pengindeks, ROMarr hanya boleh mengimport fail yang anda tambah sendiri dan tidak boleh mencari permainan.",
   "Add Prowlarr or an indexer under Settings → Indexers.": "Tambah Prowlarr atau pengindeks di Tetapan → Pengindeks.",
-  "chdman is not installed": "chdman belum dipasang",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman digunakan untuk mengekstrak imej cakera CHD. Tanpa chdman atau pemalam Compressatorium, imej cakera termampat tidak boleh diekstrak atau dimampatkan semula.",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "Pasang chdman daripada MAME atau sediakan pemalam Compressatorium.",
   "Start here": "Mula di sini",
   "Optional extras": "Pilihan tambahan",
   "Your next step": "Langkah seterusnya",
@@ -2967,5 +2964,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "Besi gelap, panel biru batu loh dan sedikit sentuhan ambar antik.",
   "Warm paper with almost no blue, for late nights.": "Kertas bernada hangat dengan rona biru yang hampir tiada, untuk kegunaan hingga larut malam.",
   "Black glass and neon bars from green to red, like a music visualizer.": "Kaca hitam dan bar neon daripada hijau hingga merah, seperti visualisasi muzik.",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Baldu ungu plum dan rona merah mawar dalam cahaya lembut, seperti bilik tayangan larut malam."
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Baldu ungu plum dan rona merah mawar dalam cahaya lembut, seperti bilik tayangan larut malam.",
+  "Repairs": "Pembaikan"
 }

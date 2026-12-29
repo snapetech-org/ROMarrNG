@@ -2912,9 +2912,6 @@
   "Nothing is set up to search with": "Няма настроен източник за търсене",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "Без Prowlarr или индексатор ROMarr може само да импортира файловете, които добавяте сами, но не и да търси игри.",
   "Add Prowlarr or an indexer under Settings → Indexers.": "Добавете Prowlarr или индексатор в „Настройки → Индексатори“.",
-  "chdman is not installed": "chdman не е инсталиран",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman разопакова дискови образи във формат CHD. Без chdman или приставката Compressatorium компресираните дискови образи не могат да се разопаковат или компресират отново.",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "Инсталирайте chdman от MAME или настройте приставката Compressatorium.",
   "Start here": "Започнете тук",
   "Optional extras": "Допълнителни опции",
   "Your next step": "Следващата ви стъпка",
@@ -2950,5 +2947,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "Тъмно желязо, панели в шистово синьо и ненатрапчив акцент в старинен кехлибарен тон.",
   "Warm paper with almost no blue, for late nights.": "Хартия в топъл тон, почти без синьо, за късните часове.",
   "Black glass and neon bars from green to red, like a music visualizer.": "Черно стъкло и неонови ленти от зелено до червено, като при музикална визуализация.",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Кадифе в сливов цвят и розови тонове в меко сияние, като в киносалон на късна прожекция."
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Кадифе в сливов цвят и розови тонове в меко сияние, като в киносалон на късна прожекция.",
+  "Repairs": "Поправки"
 }

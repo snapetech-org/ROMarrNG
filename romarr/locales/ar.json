@@ -2916,9 +2916,6 @@
   "Nothing is set up to search with": "لم يُضبط أي مصدر للبحث",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "من دون Prowlarr أو مصدر بحث، لا يستطيع ROMarr البحث عن الألعاب؛ يمكنه فقط استيراد الملفات التي تضيفها بنفسك.",
   "Add Prowlarr or an indexer under Settings → Indexers.": "أضف Prowlarr أو مصدر بحث من الإعدادات ← مصادر البحث.",
-  "chdman is not installed": "أداة chdman غير مثبّتة",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "تفك أداة chdman ضغط صور الأقراص بتنسيق CHD. من دونها أو من دون إضافة Compressatorium، لا يمكن فك ضغط الأقراص المضغوطة أو إعادة ضغطها.",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "ثبّت أداة chdman التابعة لـ MAME، أو اضبط إضافة Compressatorium.",
   "Start here": "ابدأ هنا",
   "Optional extras": "إضافات اختيارية",
   "Your next step": "خطوتك التالية",
@@ -2954,5 +2951,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "حديد داكن وألواح أردوازية مزرقة ولمسة خفيفة من الكهرماني العتيق.",
   "Warm paper with almost no blue, for late nights.": "ورق بدرجة دافئة يكاد يخلو من الأزرق، للسهر حتى وقت متأخر.",
   "Black glass and neon bars from green to red, like a music visualizer.": "زجاج أسود وأشرطة نيون تتدرج من الأخضر إلى الأحمر، مثل مؤثرات عرض الموسيقى.",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "مخمل برقوقي ودرجات وردية تحت وهج ناعم، كقاعة عرض سينمائي في آخر الليل."
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "مخمل برقوقي ودرجات وردية تحت وهج ناعم، كقاعة عرض سينمائي في آخر الليل.",
+  "Repairs": "الإصلاحات"
 }

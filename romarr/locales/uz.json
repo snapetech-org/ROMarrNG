@@ -2927,9 +2927,6 @@
   "Nothing is set up to search with": "Qidiruv manbalari sozlanmagan",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "Prowlarr yoki indeksator bo‘lmasa, ROMarr faqat o‘zingiz qo‘shgan fayllarni import qila oladi, o‘yinlarni esa qidira olmaydi.",
   "Add Prowlarr or an indexer under Settings → Indexers.": "Sozlamalar → Indeksatorlar bo‘limida Prowlarr yoki indeksator qo‘shing.",
-  "chdman is not installed": "chdman o‘rnatilmagan",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman CHD disk obrazlarini ochadi. chdman yoki Compressatorium plagini bo‘lmasa, siqilgan disk obrazlarini ochish yoki qayta siqish mumkin emas.",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "MAME tarkibidagi chdman vositasini o‘rnating yoki Compressatorium plaginini sozlang.",
   "Start here": "Shu yerdan boshlang",
   "Optional extras": "Ixtiyoriy qo‘shimchalar",
   "Your next step": "Keyingi qadamingiz",
@@ -2965,5 +2962,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "To‘q temir tuslari, ko‘kimtir kulrang panellar va eski qahrabo tusidagi bosiq urg‘u.",
   "Warm paper with almost no blue, for late nights.": "Kechasi foydalanish uchun ko‘k tusi deyarli yo‘q iliq rangli qog‘oz.",
   "Black glass and neon bars from green to red, like a music visualizer.": "Qora shisha va yashildan qizilgacha tovlanadigan neon ustunlar — xuddi musiqa vizualizatoridagidek.",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Mayin yog‘du ostida olxo‘ri tusli baxmal va atirgul pushtisi — xuddi tungi kinoseans zalidagidek."
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Mayin yog‘du ostida olxo‘ri tusli baxmal va atirgul pushtisi — xuddi tungi kinoseans zalidagidek.",
+  "Repairs": "Taʼmirlash"
 }

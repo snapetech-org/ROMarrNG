@@ -2916,9 +2916,6 @@
   "Nothing is set up to search with": "Іздеу көзі бапталмаған",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "Prowlarr немесе индексатор болмаса, ROMarr өзіңіз қосқан файлдарды ғана импорттай алады, ойындарды іздей алмайды.",
   "Add Prowlarr or an indexer under Settings → Indexers.": "Баптаулар → Индексаторлар бөлімінде Prowlarr немесе индексатор қосыңыз.",
-  "chdman is not installed": "chdman орнатылмаған",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman CHD диск кескіндерін ашады. chdman не Compressatorium плагині болмаса, сығылған диск кескіндерін ашу да, қайта сығу да мүмкін емес.",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "MAME құрамындағы chdman құралын орнатыңыз немесе Compressatorium плагинін баптаңыз.",
   "Start here": "Осы жерден бастаңыз",
   "Optional extras": "Қосымша мүмкіндіктер",
   "Your next step": "Келесі қадамыңыз",
@@ -2954,5 +2951,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "Қошқыл темір, тақтатас түстес көкшіл сұр панельдер және көзге ұрмайтын көне кәріптас реңкі.",
   "Warm paper with almost no blue, for late nights.": "Түннің бір уағына арналған, көк реңкі жоқтың қасы жылы қағаз түсі.",
   "Black glass and neon bars from green to red, like a music visualizer.": "Музыка визуализаторындағыдай қара шыны және жасылдан қызылға ауысатын неон жолақтары.",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Түнгі кино залындағыдай: жұмсақ жарық астындағы қара өрік түсті барқыт пен раушан реңкі."
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Түнгі кино залындағыдай: жұмсақ жарық астындағы қара өрік түсті барқыт пен раушан реңкі.",
+  "Repairs": "Жөндеулер"
 }

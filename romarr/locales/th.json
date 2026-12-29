@@ -2909,9 +2909,6 @@
   "Nothing is set up to search with": "ยังไม่ได้ตั้งค่าแหล่งค้นหา",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "หากไม่มี Prowlarr หรือแหล่งค้นหา ROMarr จะนำเข้าได้เฉพาะไฟล์ที่คุณเพิ่มเอง และจะค้นหาเกมไม่ได้",
   "Add Prowlarr or an indexer under Settings → Indexers.": "เพิ่ม Prowlarr หรือแหล่งค้นหาใน การตั้งค่า → แหล่งค้นหา",
-  "chdman is not installed": "ยังไม่ได้ติดตั้ง chdman",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman ใช้แตกไฟล์อิมเมจแผ่นดิสก์ CHD หากไม่มี chdman หรือปลั๊กอิน Compressatorium จะไม่สามารถแตกไฟล์หรือบีบอัดอิมเมจแผ่นดิสก์ที่บีบอัดไว้อีกครั้งได้",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "ติดตั้ง chdman ของ MAME หรือตั้งค่าปลั๊กอิน Compressatorium",
   "Start here": "เริ่มที่นี่",
   "Optional extras": "ตัวเลือกเสริม",
   "Your next step": "ขั้นตอนถัดไป",
@@ -2947,5 +2944,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "สีเหล็กเข้ม แผงสีเทาอมฟ้าแบบหินชนวน และสีอำพันโบราณที่แต้มไว้อย่างพอดี",
   "Warm paper with almost no blue, for late nights.": "โทนกระดาษสีอุ่นที่แทบไม่มีสีฟ้า สำหรับใช้งานยามดึก",
   "Black glass and neon bars from green to red, like a music visualizer.": "กระจกดำกับแถบนีออนไล่จากเขียวไปแดง เหมือนกราฟิกแสดงจังหวะเพลง",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "กำมะหยี่สีม่วงพลัมกับสีกุหลาบใต้แสงนวล เหมือนห้องฉายหนังรอบดึก"
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "กำมะหยี่สีม่วงพลัมกับสีกุหลาบใต้แสงนวล เหมือนห้องฉายหนังรอบดึก",
+  "Repairs": "การซ่อมแซม"
 }

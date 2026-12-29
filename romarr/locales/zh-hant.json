@@ -2916,9 +2916,6 @@
   "Nothing is set up to search with": "尚未設定搜尋來源",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "若未設定 Prowlarr 或索引器，ROMarr 只能匯入你自行新增的檔案，無法搜尋遊戲。",
   "Add Prowlarr or an indexer under Settings → Indexers.": "請前往「設定 → 索引器」新增 Prowlarr 或索引器。",
-  "chdman is not installed": "未安裝 chdman",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman 可解壓縮 CHD 光碟映像檔。若未安裝 chdman 或 Compressatorium 外掛，就無法解壓縮或重新壓縮這些映像檔。",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "請安裝 MAME 的 chdman，或設定 Compressatorium 外掛。",
   "Start here": "從這裡開始",
   "Optional extras": "選用項目",
   "Your next step": "下一步",
@@ -2954,5 +2951,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "深鐵灰與板岩藍面板，搭配低調的復古琥珀色點綴。",
   "Warm paper with almost no blue, for late nights.": "暖色紙張色調，幾乎不帶藍色，適合深夜使用。",
   "Black glass and neon bars from green to red, like a music visualizer.": "黑色玻璃搭配由綠到紅的霓虹光條，宛如音樂視覺化效果。",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "柔光下的深梅紫絨布與玫瑰色，宛如深夜的放映室。"
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "柔光下的深梅紫絨布與玫瑰色，宛如深夜的放映室。",
+  "Repairs": "修復"
 }

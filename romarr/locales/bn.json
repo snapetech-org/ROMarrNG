@@ -2916,9 +2916,6 @@
   "Nothing is set up to search with": "খোঁজার কোনো উৎস সেট করা নেই",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "Prowlarr বা কোনো ইনডেক্সার না থাকলে ROMarr শুধু আপনার যোগ করা ফাইল ইমপোর্ট করতে পারে, গেম খুঁজতে পারে না।",
   "Add Prowlarr or an indexer under Settings → Indexers.": "সেটিংস → ইনডেক্সার-এ Prowlarr বা কোনো ইনডেক্সার যোগ করুন।",
-  "chdman is not installed": "chdman ইনস্টল করা নেই",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman দিয়ে CHD ডিস্ক ইমেজ খোলা যায়। chdman বা Compressatorium প্লাগইন না থাকলে কম্প্রেস করা ডিস্ক ইমেজ খোলা বা আবার কম্প্রেস করা যায় না।",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "MAME-এর chdman ইনস্টল করুন অথবা Compressatorium প্লাগইন সেট আপ করুন।",
   "Start here": "এখান থেকে শুরু করুন",
   "Optional extras": "ঐচ্ছিক সুবিধা",
   "Your next step": "আপনার পরের ধাপ",
@@ -2954,5 +2951,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "গাঢ় লোহার রং, নীলচে স্লেট-ধূসর প্যানেল আর পুরোনো অ্যাম্বারের হালকা ছোঁয়া।",
   "Warm paper with almost no blue, for late nights.": "গভীর রাতের জন্য উষ্ণ কাগজের রং, নীলের ছোঁয়া প্রায় নেই।",
   "Black glass and neon bars from green to red, like a music visualizer.": "মিউজিক ভিজুয়ালাইজারের মতো কালো কাচ আর সবুজ থেকে লাল পর্যন্ত নিয়ন বার।",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "গভীর রাতের ছোট সিনেমা হলের মতো মৃদু আভায় আলুবোখারা রঙের মখমল আর গোলাপি।"
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "গভীর রাতের ছোট সিনেমা হলের মতো মৃদু আভায় আলুবোখারা রঙের মখমল আর গোলাপি।",
+  "Repairs": "মেরামত"
 }

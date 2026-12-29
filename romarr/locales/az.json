@@ -2929,9 +2929,6 @@
   "Nothing is set up to search with": "Axtarış üçün heç bir mənbə qurulmayıb",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "Prowlarr və ya indeksator olmadan ROMarr yalnız özünüz əlavə etdiyiniz faylları idxal edə bilər; oyunları axtara bilməz.",
   "Add Prowlarr or an indexer under Settings → Indexers.": "Parametrlər → İndeksatorlar bölməsində Prowlarr və ya bir indeksator əlavə edin.",
-  "chdman is not installed": "chdman quraşdırılmayıb",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman CHD disk obrazlarını açır. chdman və ya Compressatorium plagini olmadan sıxılmış disk obrazlarını açmaq və ya yenidən sıxmaq mümkün deyil.",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "MAME-in chdman alətini və ya Compressatorium plaginini quraşdırın.",
   "Start here": "Buradan başlayın",
   "Optional extras": "İstəyə bağlı əlavələr",
   "Your next step": "Növbəti addımınız",
@@ -2967,5 +2964,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "Tünd dəmir, maviyə çalan şifer rəngli panellər və gözə batmayan qədimi kəhrəba vurğusu.",
   "Warm paper with almost no blue, for late nights.": "Gec saatlar üçün mavi çaları demək olar ki, olmayan isti tonlu kağız.",
   "Black glass and neon bars from green to red, like a music visualizer.": "Musiqi vizualizatorundakı kimi, qara şüşə və yaşıldan qırmızıya uzanan neon zolaqlar.",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Gecə seansı zalındakı kimi, yumşaq işıq altında gavalı rəngli məxmər və qızılgül çalarları."
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "Gecə seansı zalındakı kimi, yumşaq işıq altında gavalı rəngli məxmər və qızılgül çalarları.",
+  "Repairs": "Təmir"
 }

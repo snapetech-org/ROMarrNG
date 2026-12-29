@@ -2919,9 +2919,6 @@
   "Nothing is set up to search with": "هیچ منبعی برای جست‌وجو تنظیم نشده است",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "بدون Prowlarr یا یک نمایه‌ساز، ROMarr فقط می‌تواند فایل‌هایی را که خودتان اضافه می‌کنید وارد کند و نمی‌تواند بازی‌ها را جست‌وجو کند.",
   "Add Prowlarr or an indexer under Settings → Indexers.": "در «تنظیمات ← نمایه‌سازها»، Prowlarr یا یک نمایه‌ساز اضافه کنید.",
-  "chdman is not installed": "chdman نصب نیست",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman ایمیج‌های دیسک CHD را از حالت فشرده خارج می‌کند. بدون chdman یا افزونهٔ Compressatorium، نمی‌توان دیسک‌های فشرده را استخراج یا دوباره فشرده کرد.",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "ابزار chdman از MAME را نصب کنید یا افزونهٔ Compressatorium را راه‌اندازی کنید.",
   "Start here": "از اینجا شروع کنید",
   "Optional extras": "گزینه‌های تکمیلی",
   "Your next step": "گام بعدی شما",
@@ -2957,5 +2954,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "آهن تیره، پنل‌های آبی سنگ‌لوحی و رگه‌هایی ملایم از کهربایی کهنه.",
   "Warm paper with almost no blue, for late nights.": "کاغذ با ته‌رنگ گرم و تقریباً بدون آبی، مناسب آخر شب.",
   "Black glass and neon bars from green to red, like a music visualizer.": "شیشهٔ سیاه و نوارهای نئونی از سبز تا قرمز، مثل جلوه‌های تصویری پخش موسیقی.",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "مخمل آلویی و صورتی گلی زیر نوری ملایم، مثل سالن نمایش فیلم در دل شب."
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "مخمل آلویی و صورتی گلی زیر نوری ملایم، مثل سالن نمایش فیلم در دل شب.",
+  "Repairs": "تعمیرها"
 }

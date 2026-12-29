@@ -2915,9 +2915,6 @@
   "Nothing is set up to search with": "לא הוגדר מקור חיפוש",
   "Without Prowlarr or an indexer ROMarr can only import files you add yourself; it cannot look for games.": "בלי Prowlarr או מקור חיפוש, ROMarr יכול רק לייבא קבצים שתוסיפו בעצמכם, ולא לחפש משחקים.",
   "Add Prowlarr or an indexer under Settings → Indexers.": "הוסיפו את Prowlarr או מקור חיפוש דרך הגדרות → מקורות חיפוש.",
-  "chdman is not installed": "chdman לא מותקן",
-  "chdman unpacks CHD disc images. Without it (or the Compressatorium plugin) compressed discs cannot be extracted or re-compressed.": "chdman מחלץ תוכני דיסק מקובצי CHD. בלי chdman או התוסף Compressatorium, אי אפשר לחלץ דיסקים דחוסים או לדחוס אותם מחדש.",
-  "Install MAME's chdman, or set up the Compressatorium plugin.": "התקינו את chdman של MAME או הגדירו את התוסף Compressatorium.",
   "Start here": "מתחילים כאן",
   "Optional extras": "תוספות לבחירה",
   "Your next step": "השלב הבא שלך",
@@ -2953,5 +2950,6 @@
   "Dark iron, blue-slate panels and a restrained antique amber accent.": "ברזל כהה, לוחות בגוון צפחה כחולה ונגיעה מעודנת של ענבר מיושן.",
   "Warm paper with almost no blue, for late nights.": "נייר בגוון חם שכמעט אין בו כחול, לשעות הלילה המאוחרות.",
   "Black glass and neon bars from green to red, like a music visualizer.": "זכוכית שחורה ופסי ניאון בירוק עד אדום, כמו בתצוגה חזותית של מוזיקה.",
-  "Plum velvet and rose under a soft glow, like a late-night screening room.": "קטיפה בגוון שזיף ונגיעות ורודות בזוהר רך, כמו באולם הקרנה בשעת לילה מאוחרת."
+  "Plum velvet and rose under a soft glow, like a late-night screening room.": "קטיפה בגוון שזיף ונגיעות ורודות בזוהר רך, כמו באולם הקרנה בשעת לילה מאוחרת.",
+  "Repairs": "תיקונים"
 }
