@@ -16,8 +16,24 @@
 - **Compatibility:** RomM 5.5.2 is now the minimum supported version. The live contract checks content and soundtrack transfers as well as the library API.
 - **Security:** Requires verified OIDC tokens, validates plugin payloads, isolates OAuth callbacks, screens unsafe archive inputs, and tightens integration TLS and artifact downloads.
 - **Imports and updates:** Preserves queue and state records across retries, rejects wrong-platform downloads, and avoids applying updates that contain no changes.
+- **Library health:** Scans every configured library folder, reports partial coverage, and avoids duplicate Windows Doctor counts across mount views.
+- **RetroAchievements:** Checks supported file hashes and adds repair, revision, and patch workflows with bounded downloads and safer replacement cleanup.
+- **Settings and Hub:** Prevents duplicate or stale Settings saves, advances tag-installed catalogue plugins during updates, and reports accurate update results.
+- **Health and backups:** Clarifies client setup diagnostics, reports storage checks accurately, and validates portable backup paths.
 
-ROMarr contributors suggested or contributed the upstream changes in this release; ROMarrNG independently integrated and verified them. The source PRs, authors, and fork-specific dispositions are listed in [UPSTREAM_ATTRIBUTION.md](UPSTREAM_ATTRIBUTION.md).
+### Build and dependency updates
+
+- **CI:** Allows the evidence test runner up to 40 minutes for the full test suite.
+- **Runtime:** Refreshes the Python dependency locks and Playwright to 1.66.1. Android builds compile against API 37 for the current AndroidX dependency.
+
+Upstream ROMarr contributors suggested or contributed these changes to that project; ROMarrNG independently adapted and verified them for this fork:
+
+- [@fativi](https://github.com/fativi) contributed the RetroAchievements report and feature in [issue #848](https://github.com/BlizzHacker/romarr/issues/848) and [PR #859](https://github.com/BlizzHacker/romarr/pull/859), plus replacement and patch safety follow-ups in the still-open [PR #864](https://github.com/BlizzHacker/romarr/pull/864).
+- [@TenchiMisaki](https://github.com/TenchiMisaki) contributed all-folder health coverage in [PR #856](https://github.com/BlizzHacker/romarr/pull/856), health-report improvements in [PR #861](https://github.com/BlizzHacker/romarr/pull/861), backup and setup diagnostics in [PR #862](https://github.com/BlizzHacker/romarr/pull/862), and Windows Doctor and Settings fixes in [PR #869](https://github.com/BlizzHacker/romarr/pull/869).
+- [@BlizzHacker](https://github.com/BlizzHacker) contributed the RomM scan wait in [PR #860](https://github.com/BlizzHacker/romarr/pull/860), Hub plugin update fixes in [PR #866](https://github.com/BlizzHacker/romarr/pull/866), and the CI evidence timeout in [PR #868](https://github.com/BlizzHacker/romarr/pull/868).
+- [dependabot[bot]](https://github.com/apps/dependabot) contributed upstream dependency updates in [PR #849](https://github.com/BlizzHacker/romarr/pull/849), [#850](https://github.com/BlizzHacker/romarr/pull/850), [#851](https://github.com/BlizzHacker/romarr/pull/851), [#852](https://github.com/BlizzHacker/romarr/pull/852), [#853](https://github.com/BlizzHacker/romarr/pull/853), [#854](https://github.com/BlizzHacker/romarr/pull/854), and [#855](https://github.com/BlizzHacker/romarr/pull/855). ROMarrNG independently applied the compatible dependency and CI updates.
+
+See [UPSTREAM_ATTRIBUTION.md](UPSTREAM_ATTRIBUTION.md) for the complete source audit and explicit dispositions. The ArrDock compatibility proposal in upstream [PR #867](https://github.com/BlizzHacker/romarr/pull/867) by [@BlizzHacker](https://github.com/BlizzHacker) is not shipped in this release.
 
 ## [0.16.2] - 2026-12-22
 

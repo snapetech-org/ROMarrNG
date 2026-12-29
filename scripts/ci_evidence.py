@@ -298,7 +298,7 @@ def run(args):
                                       env={**test_env(), "ROMARR_CI_COMPACT_FAILURES": "1"},
                                       stderr=subprocess.STDOUT, start_new_session=True)
             try:
-                result["exit"] = worker.wait(timeout=1200)
+                result["exit"] = worker.wait(timeout=2400)
                 result["test"] = "PASS" if result["exit"] == 0 else "FAIL"
             except subprocess.TimeoutExpired:
                 os.killpg(worker.pid, signal.SIGKILL)

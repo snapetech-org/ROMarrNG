@@ -1,6 +1,6 @@
 # What still binds ROMarrNG to its fork
 
-**Reviewed:** 2026-12-28 against upstream ROMarr [`e3002e71baf80378e721a09e884e17e06de1758a`](https://github.com/BlizzHacker/romarr/commit/e3002e71baf80378e721a09e884e17e06de1758a).
+**Reviewed:** 2026-12-29 against upstream ROMarr [`f0594334a47858f8c565361056b94cc615fc5adf`](https://github.com/BlizzHacker/romarr/commit/f0594334a47858f8c565361056b94cc615fc5adf), authored by [@TenchiMisaki](https://github.com/TenchiMisaki).
 
 This upstream sync brings the Xbox 360 layouts, multi-disc libraries, folder
 covers, downloader clients, live queue progress, database tables, and other
