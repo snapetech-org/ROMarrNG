@@ -10,13 +10,17 @@ stage so patched tooling replaces outdated copies shipped by the Python base
 image while dependencies are installed. Runtime pip is removed from the final
 image. Python 3.12+ is required by the included ROM Hub version.
 
-Regenerate in a clean Python environment with pip-tools, reviewing changed
-versions and hashes:
+Regenerate the runtime, test, browser, Windows, fuzzer, CI, connector, Apple,
+and Alpine locks with the repository's pinned `uv` container. Review every
+changed package version and artifact hash:
 
 ```bash
-pip-compile --generate-hashes --resolver=backtracking --output-file=requirements.lock requirements.in
-cp requirements.lock requirements.txt
-pip-compile --generate-hashes --resolver=backtracking --output-file=requirements-test.lock requirements-test.in
+scripts/lock-requirements.sh
+```
+
+The build and runtime-base locks remain separate pip-tools inputs:
+
+```bash
 pip-compile --generate-hashes --resolver=backtracking --output-file=requirements-build.lock requirements-build.in
 pip-compile --allow-unsafe --generate-hashes --resolver=backtracking --output-file=requirements-runtime-base.lock requirements-runtime-base.in
 ```

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Regenerate the hash-pinned runtime, browser, fuzz, and CI locks with uv, run from a container.
+# Regenerate the hash-pinned runtime, test, browser, fuzz, CI, and Apple locks with uv in a container.
 # pinned by digest so the result does not depend on what is installed locally.
 # Needs Docker. Review the diff: every package and every file hash is listed.
 set -eu
@@ -9,6 +9,10 @@ docker run --rm -v "$PWD:/work" -w /work "$UV" \
   uv pip compile --generate-hashes --universal --python-version 3.15 \
   requirements.in -o requirements.lock
 cp requirements.lock requirements.txt
+
+docker run --rm -v "$PWD:/work" -w /work "$UV" \
+  uv pip compile --generate-hashes --universal --python-version 3.13 \
+  requirements-test.in -o requirements-test.lock
 
 docker run --rm -v "$PWD:/work" -w /work "$UV" \
   uv pip compile --generate-hashes --universal --python-version 3.14 \
@@ -29,6 +33,10 @@ docker run --rm -v "$PWD:/work" -w /work "$UV" \
 docker run --rm -v "$PWD:/work" -w /work "$UV" \
   uv pip compile --generate-hashes --universal --python-version 3.13 \
   locks/connectors-ci.in -o locks/connectors-ci.txt
+
+docker run --rm -v "$PWD:/work" -w /work "$UV" \
+  uv pip compile --generate-hashes --universal --python-version 3.13 \
+  locks/apple-runtime.in -o locks/apple-runtime.txt
 
 docker run --rm -v "$PWD:/work" -w /work "$UV" \
   uv pip compile --generate-hashes --universal --python-version 3.15 \

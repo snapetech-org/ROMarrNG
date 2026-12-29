@@ -103,6 +103,10 @@ downloaded `Chrome Headless Shell 159.0.8154.6` (playwright build v1255,
 125.7 MiB), the systemd unit was restarted, and the API answered for the
 saved browser row:
 
+This is historical evidence for the 1.65.3 deployment. ROMarrNG 0.17.0 pins
+Playwright 1.66.1; this record does not claim a live remote-server recheck at
+that newer version.
+
 ```text
 POST /api/v1/downloadclient/test  ->  {"ok": true, "message": "Connected (connected to chromium 159.0.8154.6)"}
 GET  /api/v1/downloadclient/browser -> {"configured": true, "available": true,
