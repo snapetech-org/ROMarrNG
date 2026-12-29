@@ -31,6 +31,7 @@ from romarr.library import import_rom, _PathSource, _ZipSource, verify_set
 from romarr.dat import parse_dat, VERIFIED, BAD_DUMP, UNKNOWN
 from romarr.platforms import resolve
 from romarr.downloaders import DebridClient, DebridConfig, _stream_to, SiteDownloader, SiteConfig
+from romarr.mdm import LedgerUnreadable
 from romarr import patches
 
 
@@ -516,7 +517,7 @@ def test_site_ledger_corruption_is_preserved(tmp_path):
     path=tmp_path/client.LEDGER
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_bytes(b'{invalid')
-    with pytest.raises((ValueError,json.JSONDecodeError)):client._read()
+    with pytest.raises(LedgerUnreadable):client._read()
     assert path.read_bytes()==b'{invalid'
 
 
