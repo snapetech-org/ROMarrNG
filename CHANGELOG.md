@@ -19,6 +19,8 @@
 - **Library health:** Scans every configured library folder, reports partial coverage, and avoids duplicate Windows Doctor counts across mount views.
 - **RetroAchievements:** Checks supported file hashes and adds repair, revision, and patch workflows with bounded downloads and safer replacement cleanup.
 - **Settings and Hub:** Prevents duplicate or stale Settings saves, advances tag-installed catalogue plugins during updates, and reports accurate update results.
+- **Search and Hub:** Searches Latin titles with and without accents, keeps uncertain title-only platform matches available for manual selection, and gives multi-file downloads their own folder when a plugin did not supply one.
+- **API:** Adds cached game, Wanted, and queue counts to system status plus total download count and total speed in bytes per second.
 - **Health and backups:** Clarifies client setup diagnostics, reports storage checks accurately, and validates portable backup paths.
 
 ### Build and dependency updates
@@ -28,12 +30,14 @@
 
 Upstream ROMarr contributors suggested or contributed these changes to that project; ROMarrNG independently adapted and verified them for this fork:
 
-- [@fativi](https://github.com/fativi) contributed the RetroAchievements report and feature in [issue #848](https://github.com/BlizzHacker/romarr/issues/848) and [PR #859](https://github.com/BlizzHacker/romarr/pull/859), plus replacement and patch safety follow-ups in the still-open [PR #864](https://github.com/BlizzHacker/romarr/pull/864).
+- [@fativi](https://github.com/fativi) contributed the RetroAchievements report and feature in [issue #848](https://github.com/BlizzHacker/romarr/issues/848) and [PR #859](https://github.com/BlizzHacker/romarr/pull/859), plus replacement and patch safety follow-ups in the now-merged [PR #864](https://github.com/BlizzHacker/romarr/pull/864).
+- [@stewartspicer](https://github.com/stewartspicer) contributed the Archive.org platform evidence and accented-title search behavior in [PR #870](https://github.com/BlizzHacker/romarr/pull/870). The default preinstalled plugin remains v0.4.1 and does not yet send the metadata needed to activate platform evidence.
+- [@BlizzHacker](https://github.com/BlizzHacker) contributed the cached status counts and download summary fields in [PR #867](https://github.com/BlizzHacker/romarr/pull/867).
 - [@TenchiMisaki](https://github.com/TenchiMisaki) contributed all-folder health coverage in [PR #856](https://github.com/BlizzHacker/romarr/pull/856), health-report improvements in [PR #861](https://github.com/BlizzHacker/romarr/pull/861), backup and setup diagnostics in [PR #862](https://github.com/BlizzHacker/romarr/pull/862), and Windows Doctor and Settings fixes in [PR #869](https://github.com/BlizzHacker/romarr/pull/869).
-- [@BlizzHacker](https://github.com/BlizzHacker) contributed the RomM scan wait in [PR #860](https://github.com/BlizzHacker/romarr/pull/860), Hub plugin update fixes in [PR #866](https://github.com/BlizzHacker/romarr/pull/866), and the CI evidence timeout in [PR #868](https://github.com/BlizzHacker/romarr/pull/868).
+- [@BlizzHacker](https://github.com/BlizzHacker) contributed the RomM scan wait in [PR #860](https://github.com/BlizzHacker/romarr/pull/860), reported by the automated [issue #857](https://github.com/BlizzHacker/romarr/issues/857), Hub plugin update fixes in [PR #866](https://github.com/BlizzHacker/romarr/pull/866), and the CI evidence timeout in [PR #868](https://github.com/BlizzHacker/romarr/pull/868).
 - [dependabot[bot]](https://github.com/apps/dependabot) contributed upstream dependency updates in [PR #849](https://github.com/BlizzHacker/romarr/pull/849), [#850](https://github.com/BlizzHacker/romarr/pull/850), [#851](https://github.com/BlizzHacker/romarr/pull/851), [#852](https://github.com/BlizzHacker/romarr/pull/852), [#853](https://github.com/BlizzHacker/romarr/pull/853), [#854](https://github.com/BlizzHacker/romarr/pull/854), and [#855](https://github.com/BlizzHacker/romarr/pull/855). ROMarrNG independently applied the compatible dependency and CI updates.
 
-See [UPSTREAM_ATTRIBUTION.md](UPSTREAM_ATTRIBUTION.md) for the complete source audit and explicit dispositions. The ArrDock compatibility proposal in upstream [PR #867](https://github.com/BlizzHacker/romarr/pull/867) by [@BlizzHacker](https://github.com/BlizzHacker) is not shipped in this release.
+See [UPSTREAM_ATTRIBUTION.md](UPSTREAM_ATTRIBUTION.md) for the complete source audit and explicit dispositions. The upstream 1.32.2 release-number bump in [PR #871](https://github.com/BlizzHacker/romarr/pull/871) by [@BlizzHacker](https://github.com/BlizzHacker) is superseded by ROMarrNG's own 0.17.0 release numbering.
 
 ## [0.16.2] - 2026-12-22
 

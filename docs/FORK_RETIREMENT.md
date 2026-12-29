@@ -1,6 +1,6 @@
 # What still binds ROMarrNG to its fork
 
-**Reviewed:** 2026-12-29 against upstream ROMarr [`f0594334a47858f8c565361056b94cc615fc5adf`](https://github.com/BlizzHacker/romarr/commit/f0594334a47858f8c565361056b94cc615fc5adf), authored by [@TenchiMisaki](https://github.com/TenchiMisaki).
+**Reviewed:** 2026-12-29 against upstream ROMarr [`d2c53c320e7030ce6535d868cf972c587b6fb94e`](https://github.com/BlizzHacker/romarr/commit/d2c53c320e7030ce6535d868cf972c587b6fb94e).
 
 This upstream sync brings the Xbox 360 layouts, multi-disc libraries, folder
 covers, downloader clients, live queue progress, database tables, and other
@@ -28,5 +28,5 @@ planned destination. The upstream source and every adopted or declined change
 are tracked in [UPSTREAM_ATTRIBUTION.md](../UPSTREAM_ATTRIBUTION.md).
 
 The published ROMarrNG 0.16.2 release predates this sync candidate. Treat
-release status and installed-package compatibility separately from this
-working tree until its review and release gates pass.
+release status and installed-package compatibility separately until the
+0.17.0 review and release gates pass.

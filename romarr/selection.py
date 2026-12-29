@@ -515,6 +515,9 @@ class Release:
     # Safe https:// browser instant-play URL offered by a StreamProvider plugin
     # (for example Vimm.net's hosted EmulatorJS player page).
     play_url: str = ""
+    # Why only a person may choose this release, or "". `best_release` skips
+    # it, so no request, sweep or RSS grab takes it; see `platform_evidence`.
+    manual_only: str = ""
 
     @property
     def platform_slug(self) -> str:
@@ -1149,6 +1152,27 @@ MAX_ALIAS_TITLES = 16
 _MIN_ALIAS_CHARS = 4
 
 
+#: Latin letters that do not split into a plain letter and an accent.
+_PLAIN_LETTERS = str.maketrans({"\u00df": "ss", "\u00e6": "ae", "\u00c6": "AE",
+                                "\u0153": "oe", "\u0152": "OE", "\u00f8": "o",
+                                "\u00d8": "O", "\u0142": "l", "\u0141": "L"})
+_ACCENTED_LATIN = re.compile(r"([A-Za-z])[\u0300-\u036f]+")
+
+
+def search_spellings(title: str) -> tuple[str, ...]:
+    """How to ask an indexer for `title`: without accents first, then as written.
+
+    Release names are nearly always plain: "Viva Pi\u00f1ata" found no usable
+    Xbox 360 copy where "Viva Pinata" found nine. Only Latin letters change,
+    as the marks of other scripts are part of the letter.
+    """
+    split = unicodedata.normalize("NFD", title or "")
+    plain = unicodedata.normalize("NFC", _ACCENTED_LATIN.sub(r"\1", split))
+    plain = plain.translate(_PLAIN_LETTERS)
+    written = unicodedata.normalize("NFC", title or "")
+    return (title,) if plain == written else (plain, title)
+
+
 def clean_aliases(wanted: str, aliases=None) -> tuple[str, ...]:
     """The alias titles worth matching against, in order (#744).
 
@@ -1568,18 +1592,26 @@ def judge(release: Release, wanted: str,
     if platform is not None and hint and not same_machine(hint, platform.slug):
         return Judgement(-300, verdict=f"the source files it under another platform ({hint})")
 
+    # A source with no platform catalogue may leave an otherwise matching row
+    # for a person to choose. It remains ineligible for automatic selection
+    # (`best_release` filters `manual_only`), but rejecting it here would hide
+    # it from Interactive Search before that person can make the call.
+    manual_unconfirmed = (bool(getattr(release, "manual_only", ""))
+                          and not hint and not release.platform_slug)
+
     if platform is not None and platform.requires_platform_label and not packaged:
         declared_platform = release.platform_slug == platform.slug
         labels = (platform.slug, platform.name, *platform.aliases)
         if not declared_platform and not any(
-                _mentions(release.title.lower(), label.lower()) for label in labels):
+                _mentions(release.title.lower(), label.lower()) for label in labels) \
+                and not manual_unconfirmed:
             return Judgement(-300, verdict="missing explicit console platform")
 
     if platform is not None and release.protocol == "hub":
-        if not release.platform_slug:
+        if not release.platform_slug and not manual_unconfirmed:
             return Judgement(-300,
                              verdict="provider did not declare a platform")
-        if release.platform_slug != platform.slug:
+        if release.platform_slug and release.platform_slug != platform.slug:
             return Judgement(-300,
                              verdict="provider declared a different platform")
     elif (platform is not None and release.platform_slug
@@ -2015,6 +2047,8 @@ def judge(release: Release, wanted: str,
         add(-min(_VARIANT_PENALTY, points - 1),
             f"may not be exactly {wanted!r}: ranked below the exact title")
 
+    if getattr(release, "manual_only", "") and points > 1:
+        add(-1, "manual selection required")
     return Judgement(points, tuple(reasons))
 
 
@@ -2215,8 +2249,10 @@ def best_release(releases: list[Release], wanted: str,
     `aliases` are the game's other titles, and `owned` what the library has of
     its updates; see `judge`. Of the same update in several versions the newest
     goes first (`newest_first`), because an older one would only be replaced.
+    A release marked `manual_only` is never the pick.
     """
     aliases = clean_aliases(wanted, aliases)
+    releases = [r for r in releases if not getattr(r, "manual_only", "")]
     ranked = [(judge(r, wanted, platform, profile=profile,
                      blocklist=blocklist, parts=parts,
                      preferred_group=preferred_group,

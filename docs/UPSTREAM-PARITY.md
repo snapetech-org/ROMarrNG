@@ -1,6 +1,6 @@
 # Upstream synchronization and fork contract
 
-**Reviewed:** 2026-12-29 against upstream ROMarr commit [`f0594334a47858f8c565361056b94cc615fc5adf`](https://github.com/BlizzHacker/romarr/commit/f0594334a47858f8c565361056b94cc615fc5adf), the current `main` tip checked for this integration. The imported range includes the upstream 1.30–1.32 feature and hardening work plus the latest dependency and CI updates. ROMarrNG keeps its own release history and package identifiers.
+**Reviewed:** 2026-12-29 against upstream ROMarr commit [`d2c53c320e7030ce6535d868cf972c587b6fb94e`](https://github.com/BlizzHacker/romarr/commit/d2c53c320e7030ce6535d868cf972c587b6fb94e), the current `main` tip checked for this integration. The imported range includes the upstream 1.30–1.32 feature and hardening work plus the latest dependency, CI, search, and API updates. ROMarrNG keeps its own release history and package identifiers.
 
 The migration takes current upstream code as the base where implementations overlapped, then restores ROMarrNG-only routes, authentication scope, state behavior, and UI/API compatibility where upstream lacks the fork contract. Conflicts were assessed at the file/hunk level; obsolete fork-only code was removed when the upstream implementation superseded it.
 
@@ -20,4 +20,5 @@ The current baseline brings upstream client applications, additional download cl
 - **Community catalogs:** manifests are prepared but have not been accepted merely by appearing in this repository.
 - **Upstream policy/compliance worksheets and listing claims:** upstream-specific claims were removed or relabeled as non-shipped.
 - **Upstream proposals not selected during the merge:** listed with an explicit disposition in [UPSTREAM_ATTRIBUTION.md](../UPSTREAM_ATTRIBUTION.md); their presence in upstream history is not a claim that ROMarrNG ships them.
-- **Open upstream proposals:** [@fativi](https://github.com/fativi)'s RetroAchievements review follow-up [PR #864](https://github.com/BlizzHacker/romarr/pull/864) was independently adapted and verified while still open. ArrDock compatibility [PR #867](https://github.com/BlizzHacker/romarr/pull/867) by [@BlizzHacker](https://github.com/BlizzHacker) remains unshipped and is not a ROMarrNG API commitment.
+- **Recent upstream changes:** RetroAchievements follow-up [PR #864](https://github.com/BlizzHacker/romarr/pull/864), ArrDock-compatible counters [PR #867](https://github.com/BlizzHacker/romarr/pull/867), and Archive.org/search behavior [PR #870](https://github.com/BlizzHacker/romarr/pull/870) are now merged upstream and independently integrated. Platform evidence still requires an Archive.org plugin that supplies `requested_platform`; the preinstalled v0.4.1 does not.
+- **Upstream release numbers:** [PR #871](https://github.com/BlizzHacker/romarr/pull/871) bumps upstream package versions to 1.32.2. ROMarrNG retains its own package identity and release number.
