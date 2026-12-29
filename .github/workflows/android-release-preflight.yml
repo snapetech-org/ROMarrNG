@@ -48,7 +48,7 @@ jobs:
           (( ROMARR_ANDROID_VERSION_CODE <= 2100000000 ))
           unset ROMARR_ANDROID_SIGNING
           sdk="${ANDROID_HOME:?}"
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
           ROMARR_BUILD_PYTHON="$(command -v python)" bash scripts/build-android-wheels.sh
           ROMARR_BUILD_PYTHON="$(command -v python)" ./scripts/build-android.sh bundleRelease assembleRelease
           aab=desktop/android/app/build/outputs/bundle/release/app-release.aab
@@ -62,10 +62,10 @@ jobs:
           test "$(dump /manifest/@package)" = org.romarr.android
           test "$(dump /manifest/@android:versionName)" = "$ROMARR_ANDROID_VERSION"
           test "$(dump /manifest/@android:versionCode)" = "$ROMARR_ANDROID_VERSION_CODE"
-          badging=$("$sdk/build-tools/36.0.0/aapt" dump badging "$apk")
+          badging=$("$sdk/build-tools/37.0.0/aapt" dump badging "$apk")
           grep -F "package: name='org.romarr.android' versionCode='$ROMARR_ANDROID_VERSION_CODE' versionName='$ROMARR_ANDROID_VERSION'" <<<"$badging"
           ! grep -q '^application-debuggable' <<<"$badging" || exit 1
-          "$sdk/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          "$sdk/build-tools/37.0.0/zipalign" -c -P 16 4 "$apk"
           python - "$aab" "$apk" <<'PY'
           import sys
           from zipfile import ZipFile
@@ -79,7 +79,7 @@ jobs:
                                  name.upper().endswith((".RSA", ".DSA", ".EC", ".SF"))
                                  for name in names), path
           PY
-          if "$sdk/build-tools/36.0.0/apksigner" verify "$apk"; then
+          if "$sdk/build-tools/37.0.0/apksigner" verify "$apk"; then
             echo "::error::Expected an unsigned APK"
             exit 1
           fi

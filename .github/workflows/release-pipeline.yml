@@ -301,7 +301,7 @@ jobs:
           set -eu
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
       - name: Build native Python wheels for Android
         # The bundle is built from the tag's own source. A tag from before

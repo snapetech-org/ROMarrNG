@@ -1,7 +1,7 @@
 plugins { id 'com.android.application'; id 'com.chaquo.python' }
 android {
  namespace 'org.romarr.android'
- compileSdk 36
+ compileSdk 37
  buildFeatures { buildConfig true }
  defaultConfig {
   applicationId 'org.snapetech.romarrng'

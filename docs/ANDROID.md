@@ -176,7 +176,7 @@ relying on update continuity; losing it prevents updates to that signed install.
 This is a preview distribution identity, not proof of a verified Play publisher.
 A future different Play signing identity may require uninstall/reinstall.
 
-The 12-test API 36 instrumentation suite includes native toolbar/WebView bounds,
+The 12-test Android 16 (API 36) instrumentation suite includes native toolbar/WebView bounds,
 long server names and actual keyboard resize checks. The layout case also runs
 at 360 dp width, font scale 1.3, and 640 × 360 dp landscape. Screenshots and private
 exact-source receipts accompany the server build; see [build proof](../desktop/android/BUILD-PROOF.md).

@@ -89,7 +89,7 @@ jobs:
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           for attempt in 1 2 3; do
-            "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" \
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
               "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" > /dev/null && break
             if [ "$attempt" = 3 ]; then exit 1; fi
             sleep "$((attempt * 10))"
