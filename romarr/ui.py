@@ -2696,7 +2696,7 @@ const applyInterfaceLanguage=(language=readInterfaceLanguage())=>{
   observeInterfaceText();
   const selector=$('#interface-language'); if(selector) selector.value=readInterfacePreference();
   const heading=$('#page-title');
-  if(heading)document.title=heading.textContent.trim()+' · ROMarr';
+  if(heading)document.title=heading.textContent.trim()+' · ROMarrNG';
 };
 const j=(url,options,requireSuccess=false)=>fetch(url,options).then(response=>{
   if(requireSuccess&&!response.ok)throw new Error('Request failed: HTTP '+response.status);
@@ -2932,8 +2932,8 @@ function promptMessage(source,values={},defaultValue=''){
 // Say how a request went: `done` (text, or a function of the answer) when
 // ROMarr did it, else its reason. Returns the answer, or null when it was refused or never came. Some routes refuse
 // with only {"deleted": false} or {"revoked": false}.
-async function outcome(request,done,failed='ROMarr could not do that.'){
-  const r=await request.catch(()=>({error:'ROMarr did not answer. Try again in a moment.'}));
+async function outcome(request,done,failed='ROMarrNG could not do that.'){
+  const r=await request.catch(()=>({error:'ROMarrNG did not answer. Try again in a moment.'}));
   const refused=!r||r.error||[r.ok,r.deleted,r.revoked].includes(false);
   const message=refused?r?.error||r?.message||failed:typeof done==='function'?done(r):done;
   if(message)toast(message);
@@ -3010,7 +3010,7 @@ function answerClicks(win,doc){
     if(!click)return;
     click.button.disabled=click.disabled;
     if(click.label!==null&&!click.button.children.length)click.button.textContent=click.label;
-    toast('ROMarr did not answer. Try again in a moment.');
+    toast('ROMarrNG did not answer. Try again in a moment.');
   });
 }
 
@@ -3107,7 +3107,7 @@ async function loadI18n(lang=''){
 }
 let appProfile='legacy', integrationNav=false;
 const integrationPages=new Set(['search','missing','lists','discover','indexers','clients','hub','connections','cloud','agents']);
-const profileName=p=>p==='lite'?'ROMarr Lite':p==='full'?'ROMarr Full':'Classic setup';
+const profileName=p=>p==='lite'?'ROMarrNG Lite':p==='full'?'ROMarrNG Full':'Classic setup';
 function presentSetupProfile(state){
   const next=state&&state.profile;
   if(next!=='lite'&&next!=='full'&&next!=='legacy')return;
@@ -3313,14 +3313,14 @@ function go(pageSpec){
     collections:'Collections \u2014 full sets and 1G1R',
     setup:'Setup Guide',reports:'Reports & Help',
     hub:'ROM Hub — Plugins',emulators:'Emulator Hub',portal:'Library & Devices',assistant:'Chat Agent',cloud:'Cloud & File Hosts',agents:'AI Agents (MCP)'};
-  $('#top h1').textContent=t(titles[page]||'ROMarr');
+  $('#top h1').textContent=t(titles[page]||'ROMarrNG');
   $('#search').classList.toggle('hide', page !== 'library');
   const _dlBlockedPages=new Set(['search','missing','lists','queue','blocklist','indexers','clients','cloud']);
   if(page==='hub') refreshDownloadPolicy();
   if($('#page')?.dataset.downloadsEnabled==='0'&&_dlBlockedPages.has(page)){
     $('#page').innerHTML='<div class="card"><h3>Download Plugin Required</h3>'
-      +'<p class="help">Built-in downloading is disabled in this App Store build. ROMarr operates as a local library organizer, DAT checksum verifier, metadata manager, and remote server controller.</p>'
-      +'<p class="help">Install an external download plugin under <a href="#hub">Plugins</a> or connect to your self-hosted ROMarr server to manage remote transfers.</p>'
+      +'<p class="help">Built-in downloading is disabled in this App Store build. ROMarrNG operates as a local library organizer, DAT checksum verifier, metadata manager, and remote server controller.</p>'
+      +'<p class="help">Install an external download plugin under <a href="#hub">Plugins</a> or connect to your self-hosted ROMarrNG server to manage remote transfers.</p>'
       +'</div>';
     return;
   }
@@ -3459,7 +3459,7 @@ const pluginDashboard=async(slug,onBack)=>{
   p.innerHTML='<div class="empty">Opening '+esc(slug)+'…</div>';
   let d;
   try{d=await j('/api/v1/hub/plugin/detail?slug='+encodeURIComponent(slug));}
-  catch(e){d={ok:false,error:'ROMarr did not answer.'};}
+  catch(e){d={ok:false,error:'ROMarrNG did not answer.'};}
   if(!current()) return;
   const back='<button class="mini" id="pd-back">&larr; All plugins</button>';
   const reopen=()=>{if(current()) pluginDashboard(slug,onBack);};
@@ -3653,7 +3653,7 @@ const pluginDashboard=async(slug,onBack)=>{
       ++statusRequest;
       const result=await fetch('/api/v1/hub/plugin/sync-start',{method:'POST',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({slug})})
-        .then(r=>r.json()).catch(()=>({error:'ROMarr did not answer.'}));
+        .then(r=>r.json()).catch(()=>({error:'ROMarrNG did not answer.'}));
       if(!ownsSync()) return;
       if(!result.ok) toast(result.error||'Could not start sync.');
       pollSync();
@@ -3671,7 +3671,7 @@ const pluginDashboard=async(slug,onBack)=>{
     form.querySelectorAll('[data-pclear]').forEach(el=>{if(el.checked)clear.push(el.dataset.pclear);});
     const btn=form.querySelector('button[type=submit]'); btn.disabled=true;
     const r=await fetch('/api/v1/hub/plugin/config',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({slug,values,secrets,clear})}).then(r=>r.json()).catch(()=>({error:'ROMarr did not answer.'}));
+      body:JSON.stringify({slug,values,secrets,clear})}).then(r=>r.json()).catch(()=>({error:'ROMarrNG did not answer.'}));
     if(r.ok){toast(r.sync?'Settings saved. Sync started.':'Settings saved'); reopen();}
     else{btn.disabled=false; toast(r.error||'Could not save the settings');}
   };
@@ -3687,7 +3687,7 @@ const pluginDashboard=async(slug,onBack)=>{
     }
     b.disabled=true; out.innerHTML='<p class="help">Working… this can take a minute.</p>';
     const r=await fetch('/api/v1/hub/plugin/run',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(payload)}).then(r=>r.json()).catch(()=>({error:'ROMarr did not answer.'}));
+      body:JSON.stringify(payload)}).then(r=>r.json()).catch(()=>({error:'ROMarrNG did not answer.'}));
     b.disabled=false;
     if(r.rows){
       const rows=r.rows;
@@ -3713,7 +3713,7 @@ const pluginDashboard=async(slug,onBack)=>{
         const mode=db.dataset.deliv, item=rows[+db.dataset.idx];
         db.disabled=true;
         const dr=await fetch('/api/v1/hub/plugin/deliver',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({slug,mode,item})}).then(x=>x.json()).catch(()=>({error:'ROMarr did not answer.'}));
+          body:JSON.stringify({slug,mode,item})}).then(x=>x.json()).catch(()=>({error:'ROMarrNG did not answer.'}));
         db.disabled=false;
         if(!dr.ok){
           if(dr.partial&&dr.sent){ db.disabled=true; db.textContent='Sent '+dr.sent+' (partial)'; }
@@ -4153,7 +4153,7 @@ RENDER.hub=async()=>{
       +'<div class="dim" style="font-size:12px;margin:4px 0 8px">ROM Hub adds sources. ROMarr handles requests, verification, and imports. Cartridge &amp; RomM play your library.</div>'
       +'<div class="row" style="gap:6px">'
       +'<a class="mini" href="https://github.com/BlizzHacker/rom-hub/tree/master/catalog" target="_blank" rel="noopener noreferrer">ROM Hub Catalog</a>'
-      +'<a class="mini" href="https://github.com/snapetech-org/ROMarrNG/releases" target="_blank" rel="noopener noreferrer">ROMarr Releases</a>'
+      +'<a class="mini" href="https://github.com/snapetech-org/ROMarrNG/releases" target="_blank" rel="noopener noreferrer">ROMarrNG Releases</a>'
       +'<a class="mini" href="https://github.com/BlizzHacker/romarr/releases/download/v1.8.0/Cartridge-Windows-Portable-0.2.0-x64.exe" target="_blank" rel="noopener noreferrer">Cartridge Windows</a></div></div>'
       +botCard+'</div></details>'
 
@@ -6158,7 +6158,7 @@ async function addWanted(body,buttons,status,current){
   if(body.search)status.innerHTML='<span class="update-check-icon" data-state="checking" aria-hidden="true" style="display:inline-block;vertical-align:-2px;margin-right:6px"></span><span class="help">Searching indexers…</span>';
   const result=await j('/api/v1/wanted/add',{method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify(body)}).catch(()=>({ok:false,error:body.search?
-      'ROMarr did not answer. The search may still be running.':'Could not save'}));
+      'ROMarrNG did not answer. The search may still be running.':'Could not save'}));
   refreshCounts();if(!current())return;
   const message=result.ok?(result.search?.ok?'Download started':body.search?'No release yet; monitoring is on':'Saved to wishlist'):result.error||'Could not save';
   toast(message);
@@ -10544,7 +10544,7 @@ RENDER.capabilities=async()=>{
         headers:{'Content-Type':'application/json'},body:JSON.stringify({id:it.id})});
       try{r=await res.json();}catch(_){r={};}
       if(!res.ok&&r.ok!==false) r={ok:false,error:'HTTP '+res.status};
-    }catch(e){r={ok:false,error:e&&e.message?e.message:'ROMarr did not answer.'};}
+    }catch(e){r={ok:false,error:e&&e.message?e.message:'ROMarrNG did not answer.'};}
     if(!current()) return;
     if(!r.ok){toast(r.error||t('That did not work. Check the server log.'));b.disabled=false;b.textContent=a.label||'';return;}
     if(r.warning) toast(r.warning);
@@ -10559,7 +10559,7 @@ RENDER.capabilities=async()=>{
     for(const [k,v] of Object.entries(st)) if(v) qs.set(k,v);
     if(live) qs.set('live','1');
     const d=await j('/api/v1/capabilities?'+qs.toString())
-      .catch(()=>({items:[],facets:{},summary:{},error:t('ROMarr did not answer. Try again in a moment.')}));
+      .catch(()=>({items:[],facets:{},summary:{},error:t('ROMarrNG did not answer. Try again in a moment.')}));
     if(my!==seq||!current()) return;
     data=d; paint();
   };
@@ -13275,7 +13275,7 @@ function saveProfiles(patch,done,platform=true){
     // Global defaults do not depend on the map, so they need no reading first.
     if(platform){
       const now=await j('/api/v1/config',{signal:AbortSignal.timeout(PROFILE_WAIT)}).catch(()=>null);
-      if(!now||now.error){toast(now?.error||'ROMarr did not answer. Try again in a moment.');return null;}
+      if(!now||now.error){toast(now?.error||'ROMarrNG did not answer. Try again in a moment.');return null;}
       SETTINGS=now;
     }
     const saved=await outcome(j('/api/v1/config',{method:'PUT',signal:AbortSignal.timeout(PROFILE_WAIT),
@@ -14146,7 +14146,7 @@ RENDER.indexers=async()=>{
     let r;
     try{r=await j('/api/v1/indexer/test',{method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({type:'hydra',url,name:name||'',timeout:60})});}
-    catch(_){ if(mine===hyCheckSeq&&!hyStale(ver))box.innerHTML='<div class="hy-out"><div class="ln bad">ROMarr did not answer. Try again.</div></div>'; return; }
+    catch(_){ if(mine===hyCheckSeq&&!hyStale(ver))box.innerHTML='<div class="hy-out"><div class="ln bad">ROMarrNG did not answer. Try again.</div></div>'; return; }
     if(mine!==hyCheckSeq||hyStale(ver))return;
     const lines=String(r.message||'').split('\n').filter(Boolean);
     const cls=l=>l.startsWith('✓')?(l.includes('Only ')?'warn':'ok'):l.startsWith('✗')||!r.summary?'bad':'';
@@ -16377,8 +16377,8 @@ RENDER.setup=async()=>{
     content='<h3>Welcome to ROMarr</h3><p class="help">Let’s get one game into your library. Choose a starting point; you can add more connections later.</p>'
       +profileStatus
       +(mustChoose?'<p class="help">Choose Lite or Full to continue, or set up later to keep your current setup.</p>':'')
-      +'<div class="pick"><button data-setup-mode="organize" '+(profileLocked?'disabled':'')+' aria-pressed="'+(!mustChoose&&SETUP.mode==='organize')+'">ROMarr Lite - I already have ROMs<small>Organize, import, and verify files you already have. Starts with a library-focused menu; you can reveal integration tools at any time.</small></button>'
-      +'<button data-setup-mode="download" '+(profileLocked?'disabled':'')+' aria-pressed="'+(!mustChoose&&SETUP.mode==='download')+'">ROMarr Full - Find and download games<small>Choose a library, download client, and search sources. Nothing connects or starts downloading just because you choose Full.</small></button></div>'
+      +'<div class="pick"><button data-setup-mode="organize" '+(profileLocked?'disabled':'')+' aria-pressed="'+(!mustChoose&&SETUP.mode==='organize')+'">ROMarrNG Lite - I already have ROMs<small>Organize, import, and verify files you already have. Starts with a library-focused menu; you can reveal integration tools at any time.</small></button>'
+      +'<button data-setup-mode="download" '+(profileLocked?'disabled':'')+' aria-pressed="'+(!mustChoose&&SETUP.mode==='download')+'">ROMarrNG Full - Find and download games<small>Choose a library, download client, and search sources. Nothing connects or starts downloading just because you choose Full.</small></button></div>'
       +'<p class="help" style="margin-top:16px"><b>ROMarr finds, checks and organizes games.</b> Your emulator plays them. <b>RomM</b> is an optional library frontend with playback support for supported systems. If you already use Sonarr or Radarr, the search-and-import workflow will feel familiar.</p>';
     content+=guidedRommSetup(state.hub_available,state.ggrequestz_configured)+guidedExternalIntegrations()
       +'<div class="row" style="margin:12px 0 16px"><a class="btn ghost" href="#libraries">I already use RomM — connect my library</a></div>'
@@ -22472,7 +22472,7 @@ const localized=source=>lookup(source).translated;
 const sources=new WeakMap();
 const text=(node)=>{const parent=node.parentElement;if(!parent||parent.closest('script,style,textarea,input,select,code,[contenteditable="true"],[lang="und"],[data-i18n],[data-i18n-key]'))return;const source=sources.get(node)||node.data.replace(/\s+/g,' ').trim();if(!has(source))return;sources.set(node,source);const left=node.data.match(/^\s*/)?.[0]||'',right=node.data.match(/\s*$/)?.[0]||'',value=left+translate(source)+right;if(value!==node.data)node.data=value;parent.lang=localized(source)?active:'en';parent.dir=localized(source)&&core.isRTL(active,catalog)?'rtl':'ltr'};
 const tree=root=>{if(root.nodeType===Node.TEXT_NODE){text(root);return}const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);while(walker.nextNode())text(walker.currentNode)};
-const apply=()=>{document.documentElement.lang=active;document.documentElement.dir=core.isRTL(active,catalog)?'rtl':'ltr';document.querySelectorAll('[data-i18n],[data-i18n-key]').forEach(el=>{const source=el.dataset.i18nKey||el.dataset.i18n,done=localized(source);el.textContent=translate(source);el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{const source=el.dataset.i18nPlaceholder,done=localized(source);el.placeholder=translate(source);el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});for(const [marker,attribute] of [['data-i18n-aria-label','aria-label'],['data-i18n-title','title']])document.querySelectorAll('['+marker+']').forEach(el=>{const source=el.getAttribute(marker),done=localized(source);el.setAttribute(attribute,translate(source));el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});tree(document.body);const selector=document.querySelector('#public-language-select');if(selector)selector.value=preference();document.title=translate(document.body.dataset.title||'ROMarr')+' · ROMarr'};
+const apply=()=>{document.documentElement.lang=active;document.documentElement.dir=core.isRTL(active,catalog)?'rtl':'ltr';document.querySelectorAll('[data-i18n],[data-i18n-key]').forEach(el=>{const source=el.dataset.i18nKey||el.dataset.i18n,done=localized(source);el.textContent=translate(source);el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{const source=el.dataset.i18nPlaceholder,done=localized(source);el.placeholder=translate(source);el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});for(const [marker,attribute] of [['data-i18n-aria-label','aria-label'],['data-i18n-title','title']])document.querySelectorAll('['+marker+']').forEach(el=>{const source=el.getAttribute(marker),done=localized(source);el.setAttribute(attribute,translate(source));el.lang=done?active:'en';el.dir=done&&core.isRTL(active,catalog)?'rtl':'ltr'});tree(document.body);const selector=document.querySelector('#public-language-select');if(selector)selector.value=preference();document.title=translate(document.body.dataset.title||'ROMarrNG')+' · ROMarrNG'};
 const picker=document.querySelector('#public-language-select');if(picker){picker.innerHTML='<option value="system" data-i18n-key="ui.use-browser-settings.02d22d3f39">Use browser settings</option>'+languages.map(([code,name])=>'<option value="'+code+'" lang="'+code+'" dir="'+(core.isRTL(code,catalog)?'rtl':'ltr')+'">'+name+'</option>').join('');picker.value=preference();picker.addEventListener('change',()=>{try{if(picker.value==='system')localStorage.removeItem(key);else localStorage.setItem(key,picker.value)}catch(_){}active=picker.value==='system'?detect():picker.value;show()})}
 const api=Object.assign({},core,{translate,message,messageInfo,has,apply,
   isRTLForLocale:locale=>core.isRTL(locale,catalog)});
@@ -22811,7 +22811,7 @@ def steam_result_page(kind: str, message: str = "") -> str:
                      if detail else "")
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{html.escape(heading)} · ROMarr</title><style>{CSS}{LOGIN_CSS}</style></head>
+<title>{html.escape(heading)} · ROMarrNG</title><style>{CSS}{LOGIN_CSS}</style></head>
 <body data-title="{html.escape(heading_key, quote=True)}"><main class="box">
   <h2 data-i18n-key="{html.escape(heading_key, quote=True)}">{html.escape(heading)}</h2>
   {detail_markup}{dynamic}
