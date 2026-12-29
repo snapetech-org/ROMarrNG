@@ -47,16 +47,16 @@ with `romarr/romm_compat.json`:
 | --- | --- |
 | Tested, or an older stable at or above the floor | Nothing |
 | Newer than anything tested, or an untested alpha, beta or rc | Info: not yet tested, most likely fine |
-| Below the floor (currently 5.4.0) | Warning: RomM refuses the library scans ROMarr asks for after an import |
+| Below the floor (currently 5.5.2) | Warning: this release is outside the tested compatibility range |
 | Listed under `known_broken` | Warning: name the last tested release |
 | A nightly or custom build | Nothing, since there is no release to compare |
 
 ## The floor
 
-RomM 5.4.0 added the scan endpoint (`POST /api/tasks/scan`) that a token can
-call. RomM 4.9 and 5.0–5.3 refuse an API-requested library scan, so imports
-only appear after RomM's own schedule. Everything else still works there, but
-5.4.0 is the oldest release the checks pass on.
+ROMarr's complete live contract, including content and soundtrack file
+downloads, is supported on RomM 5.5.2 and newer. The older 5.4.0 release can
+scan libraries, but it does not pass the complete contract. Keep the minimum
+at 5.5.2 until a newer live contract run proves a different floor.
 
 ## What the owner sets up
 

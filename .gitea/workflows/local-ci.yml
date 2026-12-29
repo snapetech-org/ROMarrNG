@@ -11,7 +11,7 @@ jobs:
     env:
       PROOF: /opt/repos/ai-state/wadei/gitea-ci/artifacts/romarr-${{ github.run_id }}
     steps:
-      - uses: https://github.com/actions/checkout@v4
+      - uses: https://github.com/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Test the checked-out revision on the local server
         shell: bash
         run: |
@@ -25,7 +25,7 @@ jobs:
           printf 'Linux test proof only; this job does not execute Windows binaries.\n' > "$PROOF/scope.txt"
       - name: Keep the small test report in Gitea
         if: always()
-        uses: https://github.com/actions/upload-artifact@v3
+        uses: https://github.com/actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: romarr-linux-proof
           path: /opt/repos/ai-state/wadei/gitea-ci/artifacts/romarr-${{ github.run_id }}

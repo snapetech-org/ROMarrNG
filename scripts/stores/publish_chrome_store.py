@@ -181,9 +181,9 @@ def main(argv: list[str] | None = None) -> int:
 
     token = fetch_access_token(client_id, client_secret, refresh_token)
     up = upload_package(publisher_id, item_id, zip_path, token)
-    print(f"Uploaded item {args.item_id}: uploadState={up.get('uploadState')}")
+    print(f"Uploaded item {item_id}: uploadState={up.get('uploadState')}")
     pub = publish_item(publisher_id, item_id, token, publish_type=args.publish_type)
-    print(f"Published item {args.item_id}: state={pub.get('state')}")
+    print(f"Published item {item_id}: state={pub.get('state')}")
     return 0
 
 

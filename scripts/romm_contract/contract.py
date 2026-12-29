@@ -144,7 +144,25 @@ class Contract:
         while time.monotonic() < deadline:
             count = self.romm.count()
             if count >= len(SEEDED_ROMS):
-                return f"scan found {count} ROMs"
+                # RomM can publish ROM rows before it commits their file rows.
+                # Wait for the content records too, or the next download check
+                # races and gets a false 404 even though the scan is still busy.
+                try:
+                    reply = requests.get(
+                        f"{self.base}/api/roms",
+                        params={"limit": max(10, len(SEEDED_ROMS))},
+                        headers=self.romm._headers(),
+                        timeout=30,
+                    )
+                    items = reply.json().get("items") if reply.ok else None
+                    if (isinstance(items, list)
+                            and len(items) >= len(SEEDED_ROMS)
+                            and all(isinstance(item, dict) and item.get("files") for item in items)):
+                        return f"scan found {count} ROMs with files attached"
+                except Exception:
+                    # Keep polling until the scan deadline; transient API errors
+                    # do not prove that the RomM build is incompatible.
+                    pass
             time.sleep(3)
         raise AssertionError(f"after {SCAN_TIMEOUT}s RomM lists {count} ROMs, "
                              f"expected {len(SEEDED_ROMS)}")

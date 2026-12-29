@@ -41,11 +41,23 @@ function update_script() {
     PYTHON_VERSION="3.13" setup_uv
 
     msg_info "Updating ROMarr"
-    $STD uv venv --python 3.13 /opt/romarr/.venv
-    $STD uv pip install --python /opt/romarr/.venv/bin/python -r /opt/romarr/requirements.txt "$(grep -om1 'rom-hub @ https://[^"]*' /opt/romarr/Dockerfile)"
+    ROM_HUB_SPEC=""
+    for pin_file in /opt/romarr/locks/alpine-runtime.in /opt/romarr/Dockerfile; do
+      [[ -f "$pin_file" ]] || continue
+      ROM_HUB_SPEC=$(sed '/^[[:space:]]*#/d' "$pin_file" | grep -om1 'rom-hub @ https[:]//[^"[:space:]]*' || true)
+      [[ -n "$ROM_HUB_SPEC" ]] && break
+    done
+    if [[ -z "$ROM_HUB_SPEC" ]]; then
+      restore_romarr "Could not find a supported ROM Hub pin in locks/alpine-runtime.in or Dockerfile; restored previous ROMarr build."
+    fi
+    if ! $STD uv venv --python 3.13 /opt/romarr/.venv \
+      || ! $STD uv pip install --python /opt/romarr/.venv/bin/python -r /opt/romarr/requirements.txt "$ROM_HUB_SPEC"; then
+      restore_romarr "Dependency update failed; restored previous ROMarr build."
+    fi
     cat <<EOF >/opt/romarr/romarr/_version.py
 __version__ = "$(cat ~/.romarr)"
 EOF
+    rm -rf "$backup_dir"
     msg_ok "Updated ROMarr"
 
     msg_info "Starting Service"
@@ -63,4 +75,4 @@ description
 msg_ok "Completed Successfully!\n"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
 echo -e "${INFO}${YW}Access it using the following URL:${CL}"
-echo -e "${GATEWAY}${BGN}http://${IP}:6868${CL}"
+echo -e "${GATEWAY}${BGN}http://${IP}:6868${CL}"  # NOSONAR - local LXC console banner only

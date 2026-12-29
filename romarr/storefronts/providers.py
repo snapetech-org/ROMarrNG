@@ -20,7 +20,7 @@ IS_WINDOWS = platform.system().lower() == "windows"
 APP_ID_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
 
 GOG_CLIENT_ID = "46899977096215655"
-GOG_CLIENT_SECRET = "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9"
+GOG_CLIENT_SECRET = "9d85c43b1482497dbbce61f6e4aa173a433796eeae2ca8c5f6129f2dc4de46d9"  # nosemgrep: generic.secrets.security.detected-generic-secret.detected-generic-secret -- GOG Galaxy desktop OAuth app credential is public and shared by clients, not a user token
 GOG_AUTH_URL = (
     "https://auth.gog.com/auth?client_id=46899977096215655"
     "&redirect_uri=https%3A%2F%2Fembed.gog.com%2Fon_login_success%3Forigin%3Dclient"

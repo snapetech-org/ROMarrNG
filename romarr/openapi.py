@@ -70,6 +70,8 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "/": ("GET", "The web UI."),
     "/manifest.webmanifest": ("GET", "Constant installable app manifest."),
     "/service-worker.js": ("GET", "Online-only app service worker; no request interception or caching."),
+    "/apple-touch-icon.png": ("GET", "ROMarr 180 pixel Apple home screen icon."),
+    "/apple-touch-icon-precomposed.png": ("GET", "Legacy Apple home screen icon alias."),
     "/app-icon-192.png": ("GET", "Constant 192 pixel app icon."),
     "/app-icon-512.png": ("GET", "Constant 512 pixel app icon."),
     "/favicon.ico": ("GET", "The retro cartridge SVG favicon."),
@@ -116,6 +118,11 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "/api/v1/setup/dats": ("POST", "Check and load an optional No-Intro or Redump "
                                     "DAT folder visible to ROMarr. Reports missing "
                                     "folders and unreadable DATs with a useful error."),
+    "/api/v1/library/cover": ("GET", "Box art for a folder-library game, read from art "
+                                     "already scraped to disk (ES-DE, EmulationStation, "
+                                     "RetroBat or Batocera layout). `key` is the opaque "
+                                     "value in a Library card's cover URL, never a path; "
+                                     "404 when that game has no safe image on disk."),
     "/api/v1/game": ("GET", "The library. `totals` splits it into files on "
                             "disk here, entries catalogued but streamed from "
                             "elsewhere, and the sum; `grand_total` is only how "
@@ -229,17 +236,19 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
                                       "-- as query parameters or a JSON body "
                                       "-- to drop a request without importing "
                                       "it."),
+    "/api/v1/wanted/missing/bulk-delete": ("POST", "Drop multiple Monitored or Wishlist entries in one request; body requires an items list of {game, platform} objects (max 5000)."),
     "/api/v1/lookup": ("GET", "Find games by IGDB title, with per-platform library, download and monitoring state. Requires q; optional platform."),
     "/api/v1/game/manual": ("GET", "Inspect manual attachment and safe sibling PDFs for an exact library game; POST sets or clears its manual reference."),
     "/api/v1/game/manual/search": ("GET", "Search the installed Game Manuals plugin for an exact library game."),
     "/api/v1/game/manual/pdf": ("GET", "Read an attached sibling PDF or download it under the ES-DE or RetroBat naming convention."),
     "/api/v1/game/retroachievements": ("GET", "Check exact local game media against the RetroAchievements catalogue."),
     "/api/v1/game/detail": ("GET", "Read a game, library versions, metadata, wanted entry, queue and history. Use platform and id or title, with an optional library_id to select the exact library."),
-    "/api/v1/wanted/add": ("POST", "Save a game/platform with boolean monitored (default true) and search (default false). Wishlist entries use monitored=false and are skipped by automatic searches. On platforms whose games have updates and DLC (PlayStation 3/4/5, PSP, Vita, 3DS, Wii U, Switch, Xbox 360, PC), entries may add parts, a list of base, update and dlc (default: the game)."),
+    "/api/v1/wanted/add": ("POST", "Save a game/platform with boolean monitored (default true) and search (default false). Wishlist entries use monitored=false and are skipped by automatic searches. On platforms whose games have updates and DLC (PlayStation 3/4/5, PSP, Vita, 3DS, Wii U, Switch, Xbox 360, PC), entries may add parts, a list of base, update and dlc (default: the game). An optional identity object (title, summary, rating, genres, source) from a catalogue pick is kept so the import is named from it; artwork and the platform's release date are looked up by the server at import."),
     "/api/v1/wanted/preferred-group": ("POST", "Favour releases by one release group for an existing game/platform on Wanted (whole-word match in the release title, +50); an empty group clears it."),
     "/api/v1/hydra/library": ("GET", "Hydra Launcher download sources listed by library.hydra.wiki (name, .json URL, status labels), optionally filtered by ?q=; read once an hour."),
     "/api/v1/wanted/monitor": ("POST", "Set boolean monitored for an existing game/platform; false pauses automatic searches without removing the entry."),
     "/api/v1/queue": ("GET", "Active downloads, import-preview availability and client-scoped progress/ETA when available."),
+    "/api/v1/downloads/monitor": ("GET", "Live download progress, transfer speeds, ETA, and per-client rollups across all configured downloaders. Accepts optional refresh=1 and client=<id>."),
     "/api/queue": ("GET", "Active downloads (legacy path)."),
     "/api/v1/history": ("GET", "What ROMarr has done."),
     "/api/v1/config": ("GET", "Settings, with every credential masked."),
@@ -368,6 +377,7 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
                                               "or plugin:). Answers next: the page "
                                               "to open or the plugin to configure."),
     "/api/v1/hub/plugins": ("GET", "The plugin catalogue, unfiltered."),
+    "/api/v1/downloaders/plugins": ("GET", "Downloader plugin status and registered client types."),
     "/api/v1/hub/igir": ("GET", "Igir v5.8.1 1G1R front-end status, default profile, and CLI execution (POST runs or previews an Igir 1G1R job with {romm} output tokens)."),
     "/api/v1/hub/exo2romm": ("GET", "eXo2romm eXoDOS-to-RomM ZIP repackager status, attribution to derkommutator, and defaults (POST previews or repackages eXoDOS game zips)."),
     "/api/v1/hub/compressatorium": ("GET", "Compressatorium plugin status: whether it is installed and enabled, the service address batch decompression uses and where it comes from (env or plugin), whether an API key is saved, and credit to pacnpal/Compressatorium. Never returns the key (POST saves the address or key)."),
@@ -458,8 +468,12 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "/api/v1/hub/plugin/config": ("POST", "Save an installed plugin's settings; secrets go "
                                           "to ROM Hub's secret store."),
     "/api/v1/hub/plugin/run": ("POST", "Use a plugin from its dashboard: search it alone, "
-                                       "enrich a RomM game, or list its cores, assets or "
-                                       "firmware."),
+                                       "run a self-test, enrich a RomM game, or list its cores, "
+                                       "assets or firmware."),
+    "/api/v1/hub/plugin/deliver": ("POST", "Deliver one plugin search result via ROM Hub import (full payload & archive inspection), JDownloader 2 (URL/filename validation before handoff), or allowlisted Browser handoff (URL/filename validation; browser downloads are not inspected post-download)."),
+    "/api/v1/hub/plugin/delivery": ("POST", "Save per-plugin preferred delivery mode (auto, direct, jdownloader, or browser)."),
+    "/api/v1/hub/plugin/update-all": ("POST", "Update all installed ROM Hub plugins (or one plugin when `slug` is provided) that have newer verified versions available."),
+    "/api/v1/hub/safety": ("GET", "Strict payload and executable malware guard status: blocked extensions, covered ROM platforms, magic-byte/archive inspection, and recent blocked payloads."),
     "/api/v1/hub/source/check": ("POST", "Whether a repository URL may be "
                                          "installed from."),
     "/api/v1/hub/source/install": ("POST", "Validate a repository against configured "
@@ -523,12 +537,15 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "/api/v1/stats/summary": ("GET", "The counts the stats card and the friend leaderboard show: games, completed, playing, hours logged, platforms (#582)."),
     "/api/v1/stats/card.svg": ("GET", "A shareable stats card as an SVG download; theme=dark or light (#582)."),
     "/api/v1/leaderboard": ("GET", "This server and each confirmed friend, ranked by sort (completed, hours, games, playing, platforms). Friends that do not share are listed without numbers (#585)."),
-    "/api/v1/system/storage": ("GET", "Where ROMarr keeps its state (romarr.json, SQLite, PostgreSQL or MySQL/MariaDB, never with credentials) and whether the shared Redis cache answers (#579, #583)."),
+    "/api/v1/system/storage": ("GET", "Where ROMarr keeps its state (romarr.json, SQLite, PostgreSQL or MySQL/MariaDB, never with credentials) and whether the shared Redis cache answers (#579, #583). taken_over is true when another ROMarr has claimed the state database, so this one no longer saves."),
     "/api/v1/game/art.svg": ("GET", "One game's artwork at a frontend's size as SVG: layout grid, wide, hero or square, built from the stored cover (#584)."),
     "/api/v1/stats": ("GET", "What this install has done: events, imports by "
                              "platform, grabs by indexer, shelf totals."),
     "/api/v1/game/meta": ("GET", "The shelf: status, rating and notes, for "
-                                 "one game (?platform=&game=) or all."),
+                                 "one game (?platform=&game=) or all. POST "
+                                 "{platform, game} with any of status, rating, notes, "
+                                 "preferred_version or additional_titles (other names "
+                                 "searched and matched as aliases, #744) to change them."),
     "/api/v1/game/roulette": ("GET", "Backlog roulette: one shelf game at "
                                      "random (?status=shelved[,playing]&platform=)."),
     "/api/v1/lists/offers": ("GET", "Current, announced, and previously observed free-to-keep offers, with dates and official store links."),
@@ -544,9 +561,11 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
                                            "titles and platform resolution."),
     "/api/v1/connection": ("GET", "Configured notification connections, "
                                   "webhook URLs masked."),
-    "/api/v1/queue/import-plan": ("POST", "Confirm a bundle import using index, source-and-request token, mode, and primary/role choices. Unknown package identities require manual review."),
-    "/api/v1/queue/action": ("POST", "Act on one queue row by index: retry "
+    "/api/v1/queue/import-plan": ("POST", "Confirm a bundle import using the row's id (or its index), source-and-request token, mode, and primary/role choices. Unknown package identities require manual review."),
+    "/api/v1/queue/action": ("POST", "Act on one queue row by id (or, for older clients, by index): retry "
                                      "re-runs the request, remove forgets it; resume-retained explicitly resumes an owned retained collection."),
+    "/api/v1/search/bulk": ("GET", "The bulk search running now, or how the last one went: scope, total, done, grabbed, not_found, skipped, current and message."),
+    "/api/v1/search/bulk/cancel": ("POST", "Stop the bulk search after the game it is on."),
     "/api/v1/queue/clear": ("POST", "Empty the queue, or only the rows in "
                                     "{state} (e.g. failed or imported)."),
     "/api/v1/backlog/journal": ("GET", "A game's play journal and screenshots (?title=&platform= or ?game_key=): dated sessions newest first, each with minutes and a note, and the screenshot list."),
@@ -558,7 +577,7 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "/api/v1/i18n": ("GET", "The web UI's translated strings: the chosen language (?lang=, else the ui_language setting, else Accept-Language, else English), the languages ROMarr has and their strings, keyed by the English text."),
     "/api/v1/game/trending-mods": ("GET", "The mods trending on Nexus Mods for a game (?title=), when nexus_mods_api_key is set: name, summary, author, endorsements and link for up to ten mods, and the game's trending page. Cached for six hours."),
     "/api/v1/game/time-to-beat": ("GET", "How long a game takes to beat (?title=), from IGDB when it is configured: seconds to finish hastily, normally and completely, and how many players reported. Cached for a week."),
-    "/api/v1/themes": ("GET", "Web UI themes: the built-in and community themes shipped with ROMarr and the user's own (at most 50), each with an id, name, author, description, base mode (dark, light or sepia), corner radius (sharp, default or round), optional font, look and texture words, and one #rrggbb colour per token; plus the token list, bases, radii and word choices the format allows."),
+    "/api/v1/themes": ("GET", "Web UI themes: the built-in and community themes shipped with ROMarr (including global seasonal themes) and the user's own (at most 50), each with an id, name, author, description, base mode (dark, light or sepia), corner radius (sharp, default or round), optional font, look and texture words, and one #rrggbb colour per token; plus the token list, bases, radii, word choices, and seasonal calendar metadata."),
     "/api/v1/discover/saved": ("GET", "Saved Discover filters: each has a name, mode (library or web), shelf, genre, platform, sort and search text. At most 20."),
     "/api/v1/discover/scene": ("GET", "Latest scene game and console releases from xREL.to (?limit=1-100, ?refresh=1), cached for 30 minutes. Each row has the release name, group, pre time, game title, platform when the name declares one, and whether the library already owns it."),
     "/api/v1/discover/platform": ("GET", "Browse one platform's catalogue: "
@@ -818,7 +837,8 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "/api/v1/backlog": ("GET", "List play-status backlog entries and counts. never_played=1 filters to entries without logged play time."),
     "/api/v1/backlog/browser-play": ("POST", "Start, pulse or close an opt-in visible EmulatorJS play lease for a known RomM game."),
     "/api/v1/backlog/roulette": ("GET", "Spin Backlog Roulette to pick a random unplayed game from the library."),
-    "/api/v1/pc-intel": ("GET", "Zero-key ProtonDB and PCGamingWiki lookup links for a game title."),
+    "/api/v1/backlog/insights": ("GET", "Backlog completion stats, 6-month burn-down, play-time streak, and explainable recommended-next picks."),
+    "/api/v1/pc-intel": ("GET", "Zero-key ProtonDB and PCGamingWiki lookup links for a game title; pass live=1 for cached ProtonDB tier and Steam Deck Verified status."),
     "/api/v1/upgrades/revisions": ("GET", "Scan the library for ROM tier and revision upgrade opportunities (Beta/Proto -> Retail, Rev 1 -> Rev 2)."),
     "/api/v1/upgrades/compare": ("GET", "Compare two ROM filenames to check whether a candidate is a strict quality or revision upgrade."),
     "/api/v1/doctor/scan": ("GET", "Run a read-only Library Doctor health and storage savings audit (broken .cue sets, empty files, duplicates, CHD/RVZ savings)."),
@@ -838,7 +858,12 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
 
 #: Served, but deliberately undescribed: internal or legacy aliases whose
 #: presence in a public contract would imply support they do not have.
-UNDOCUMENTED: set[str] = set()
+UNDOCUMENTED: set[str] = {
+    "/api/v1/hub/host-companion",  # Prototype browser route; direct loopback HTTPS only.
+    # Browser-only preview: a local-play session cookie over loopback HTTPS;
+    # API keys and Authorization headers are refused, so it is no API contract.
+    "/api/v1/systems/romm-on-demand",
+}
 
 
 def served_routes(source: str | None = None) -> set[str]:
@@ -967,6 +992,8 @@ def _guide_contracts(paths: dict) -> None:
                 "library_path": {"type": "string"}, "dat_path": {"type": "string"},
                 "dat_loaded": {"type": "integer"}, "dat_games": {"type": "integer"},
                 "hub_available": {"type": "boolean"},
+                "ggrequestz_configured": {"type": "boolean", "description":
+                    "GG Requestz service link is configured; webhook delivery is not checked."},
                 **{key: {"type": "array", "items": checklist_row}
                    for key in ("libraries", "download_clients", "indexers")},
             },
@@ -999,6 +1026,19 @@ def spec(version: str = "0.0.0", *, base_url: str = "") -> dict:
         "Attach or clear a manual for a game: {platform,id,library_id?,source?,kind:local|link|archive|clear,name?,url?,identifier?}."))
     paths["/api/v1/game/manual/pdf"]["get"]["responses"]["200"]["content"] = {
         "application/pdf": {"schema": {"type": "string", "format": "binary"}}}
+    cover = paths["/api/v1/library/cover"]["get"]
+    cover["parameters"] = [
+        *cover.get("parameters", []),
+        {"name": "key", "in": "query", "required": True,
+         "schema": {"type": "string", "pattern": "^[0-9a-f]{20}$"},
+         "description": "The opaque key from a folder game's `cover` URL."},
+        {"name": "v", "in": "query", "schema": {"type": "string"},
+         "description": "Cache buster: the art's modification time."},
+    ]
+    cover["responses"]["200"]["content"] = {
+        kind: {"schema": {"type": "string", "format": "binary"}}
+        for kind in ("image/png", "image/jpeg", "image/gif", "image/webp")}
+    cover["responses"]["404"] = {"description": "No cover for this key."}
     paths["/api/v1/tag"].update(_operation(
         "/api/v1/tag", "POST", "Add or remove tag labels on one id or up to 500 ids from a Games selection. Use tag_id from a game row; add and remove are arrays of labels."))
     paths["/api/v1/game"]["get"]["parameters"] = [
@@ -1060,10 +1100,17 @@ def spec(version: str = "0.0.0", *, base_url: str = "") -> dict:
         "/api/v1/themes", "POST", "Save a theme of your own, replacing one with the same id ({theme}); check one without saving ({theme, check: true}); get it back with unreadable text colours moved to the nearest readable shade, without saving ({theme, fix: true}, which also lists the changed tokens); or delete one ({id, delete: true}). A theme holds only colours, a base mode, a radius name and optional font, look and texture words, and text must clear WCAG contrast; a refused theme returns 400 with every problem listed, each contrast problem naming a colour that would pass."))
     paths["/api/v1/discover/saved"].update(_operation(
         "/api/v1/discover/saved", "POST", "Save a Discover filter under a name, replacing one of the same name ({name, filter}), or delete one ({name, delete: true}). Returns the new list."))
+    paths["/api/v1/search/bulk"].update(_operation(
+        "/api/v1/search/bulk", "POST", "Search many games again in the background, one at a time: {scope}, one of queue-failed (failed Queue rows; failed imports are imported again), wanted-failed (monitored Wanted games with a failed attempt) or wanted-selected (with items, up to 5000 {game, platform} objects on Wanted). One job runs at a time."))
     paths["/api/v1/queue/import-plan"].update(_operation(
         "/api/v1/queue/import-plan", "GET", "Read-only payload preview for a completed queue item; returns grouped companions, excluded extras, sizes and an approval token."))
     paths["/api/v1/queue/import-plan"]["get"]["parameters"] = [
-        {"name": "index", "in": "query", "required": True,
+        {"name": "id", "in": "query", "required": False,
+         "description": "The row's id from GET /api/v1/queue. Give this or index; id wins.",
+         "schema": {"type": "string"}},
+        {"name": "index", "in": "query", "required": False,
+         "description": "The row's position, for clients written before rows had ids. "
+                        "It can name another row once the queue changes.",
          "schema": {"type": "integer", "minimum": 0}}]
     paths["/api/v1/hub/exo2romm"].update(_operation(
         "/api/v1/hub/exo2romm", "POST",
@@ -1145,7 +1192,7 @@ def spec(version: str = "0.0.0", *, base_url: str = "") -> dict:
                                         "and each MDM client keeps its own settings."},
                 "remote_url": {"type": "string",
                                "description": "Remote mode: https:// base address (plain "
-                                              "http:// only to localhost)."},
+                                              "HTTP only to localhost)."},
                 "api_token": {"type": "string", "format": "password",
                               "description": "Replaces the saved token; omit to leave it unchanged."},
                 "clear_api_token": {"type": "boolean", "default": False,
@@ -1315,6 +1362,7 @@ def spec(version: str = "0.0.0", *, base_url: str = "") -> dict:
         },
     }}}
     _guide_contracts(paths)
+    paths["/api/v1/doctor/scan"]["get"]["responses"]["200"]["description"] = "Scan results. If coverage_complete is false, the scan only partially covered the configured sources."
 
     return {
         "openapi": VERSION,

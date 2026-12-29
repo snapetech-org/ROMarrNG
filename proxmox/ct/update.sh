@@ -72,11 +72,11 @@ if [[ -n "${ROMARR_UPDATE_REF:-}" ]]; then
   [[ "$ROMARR_UPDATE_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
   REF="$ROMARR_UPDATE_REF"
 else
-  curl --fail --silent --show-error --proto '=https' --max-time 60 "https://api.github.com/repos/${REPO}/releases/latest" > "$WORK/release.json"
+  curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --max-time 60 "https://api.github.com/repos/${REPO}/releases/latest" > "$WORK/release.json"
   REF=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"])' "$WORK/release.json")
   [[ "$REF" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
 fi
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 300 "https://github.com/${REPO}/archive/$REF.tar.gz" -o "$WORK/release.tar.gz"
+curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 300 "https://github.com/${REPO}/archive/$REF.tar.gz" -o "$WORK/release.tar.gz"
 tar -xzf "$WORK/release.tar.gz" -C "$STAGE" --strip-components=1 --no-same-owner
 [[ -f "$STAGE/romarr/auth.py" && -f "$STAGE/requirements.lock" && -f "$STAGE/proxmox/install/configure-service.sh" ]]
 python3 -m venv "$STAGE/.venv"

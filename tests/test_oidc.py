@@ -7,8 +7,7 @@ login path that trusts the wrong thing is an account-takeover:
   * the id_token is validated claim-by-claim (iss, aud, exp, nonce, azp);
   * a required group treats a MISSING claim as refusal, not as "no restriction";
   * the client secret is write-only through the settings API;
-  * an http issuer with no signature-verifying library is refused — there is
-    no trusted channel to fall back to.
+  * the login fails if its signature verifier is unavailable.
 """
 
 import base64
@@ -168,13 +167,61 @@ def test_a_malformed_token_is_refused():
         client.verify_id_token("", "NONCE")
 
 
-# -- the no-cryptography fallback --------------------------------------------
+def test_valid_asymmetric_id_token_verifies_against_jwks(monkeypatch):
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-def test_rs256_without_cryptography_over_https_falls_back_to_channel_trust(
-        monkeypatch):
-    """ROMarr's venv has no cryptography: an RS256 token over an https issuer
-    is accepted on the TLS channel (OIDC Core §3.1.3.7) with a warning, not
-    silently and not refused."""
+    client = _client()
+    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    pub = key.public_key().public_numbers()
+
+    def encode_number(num):
+        return b64url_encode(num.to_bytes((num.bit_length() + 7) // 8, "big"))
+
+    jwk = {"kty": "RSA", "kid": "test-key", "use": "sig",
+           "n": encode_number(pub.n), "e": encode_number(pub.e)}
+    monkeypatch.setattr(client, "jwks", lambda: {"keys": [jwk]})
+    header = b64url_encode(json.dumps({"alg": "RS256", "kid": "test-key"}).encode())
+    payload = b64url_encode(json.dumps(_claims(groups=["members"])).encode())
+    unsigned = f"{header}.{payload}"
+    signature = key.sign(unsigned.encode(), padding.PKCS1v15(), hashes.SHA256())
+    token = f"{unsigned}.{b64url_encode(signature)}"
+    assert client.verify_id_token(token, "NONCE", require_signature=True)["groups"] == ["members"]
+
+
+@pytest.mark.parametrize("alg,curve_name,curve_type,hash_type,width", [
+    ("ES256", "P-256", "SECP256R1", "SHA256", 32),
+    ("ES384", "P-384", "SECP384R1", "SHA384", 48),
+    ("ES512", "P-521", "SECP521R1", "SHA512", 66),
+])
+def test_valid_ecdsa_id_token_verifies_against_jwks(
+        monkeypatch, alg, curve_name, curve_type, hash_type, width):
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec, utils
+
+    client = _client()
+    key = ec.generate_private_key(getattr(ec, curve_type)())
+    pub = key.public_key().public_numbers()
+    jwk = {"kty": "EC", "kid": "ec-key", "use": "sig", "crv": curve_name,
+           "x": b64url_encode(pub.x.to_bytes(width, "big")),
+           "y": b64url_encode(pub.y.to_bytes(width, "big"))}
+    monkeypatch.setattr(client, "jwks", lambda: {"keys": [jwk]})
+    header = b64url_encode(json.dumps({"alg": alg, "kid": "ec-key"}).encode())
+    payload = b64url_encode(json.dumps(_claims(groups=["members"])).encode())
+    unsigned = f"{header}.{payload}"
+    der = key.sign(unsigned.encode(), ec.ECDSA(getattr(hashes, hash_type)()))
+    r, s = utils.decode_dss_signature(der)
+    signature = b64url_encode(r.to_bytes(width, "big") + s.to_bytes(width, "big"))
+    token = f"{unsigned}.{signature}"
+    assert client.verify_id_token(token, "NONCE", require_signature=True)["groups"] == ["members"]
+
+
+# -- a missing verifier must fail closed -------------------------------------
+
+@pytest.mark.parametrize("require_signature", [False, True])
+def test_asymmetric_verification_requires_crypto(monkeypatch, require_signature):
     client = _client(token_url="https://idp.example.com/token/")
 
     def no_crypto(name, *args, **kwargs):
@@ -209,6 +256,18 @@ def test_rs256_without_cryptography_over_http_is_refused(monkeypatch):
         _claims(iss="http://idp.lan/o/romarr/")).encode())
     with pytest.raises(OidcError, match="cannot verify"):
         client.verify_id_token(f"{head}.{payload}.c2ln", "NONCE")
+
+
+@pytest.mark.parametrize("required", [False, True])
+def test_missing_asymmetric_verifier_reports_install_guidance(monkeypatch, required):
+    client = _client(token_url="https://idp.example.com/token/")
+
+    def unavailable(*args):
+        raise ImportError("cryptography unavailable")
+
+    monkeypatch.setattr(client, "_verify_asymmetric", unavailable)
+    with pytest.raises(OidcError, match="install cryptography"):
+        client._verify_signature("", {"alg": "RS256"}, "", required=required)
 
 
 # -- the authenticate flow ----------------------------------------------------
@@ -315,11 +374,14 @@ def test_client_from_settings_reads_settings_and_env_wins():
     assert client.client_id == "env-client"
 
 
-def test_verification_can_be_explicitly_disabled():
+def test_disabled_verification_does_not_allow_sign_in():
     client = client_from_settings(
         {"oidc_enabled": True, "oidc_issuer": ISSUER,
          "oidc_client_id": "romarr", "oidc_verify_signature": False}, {})
     assert client.verify_signature is False
+    token = _hs256_token(_claims(), "sekrit")
+    with pytest.raises(OidcError, match="enable it to sign in"):
+        client.verify_id_token(token, "NONCE")
 
 
 def test_problems_name_what_is_missing():

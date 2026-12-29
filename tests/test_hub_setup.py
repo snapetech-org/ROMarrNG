@@ -6,6 +6,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 import pytest
+from _test_http import open_loopback
 
 from romarr import app
 from romarr.app import ROMarr, make_handler
@@ -33,7 +34,7 @@ def post(base, path, body, authenticated=True):
     req = urllib.request.Request(base + path, method="POST", headers=headers,
                                  data=json.dumps(body).encode())
     try:
-        with urllib.request.urlopen(req, timeout=5) as response:
+        with open_loopback(req, timeout=5) as response:
             return response.status, json.loads(response.read())
     except urllib.error.HTTPError as error:
         return error.code, json.loads(error.read())
@@ -135,3 +136,61 @@ def test_archive_login_validation_error_is_reported(server, monkeypatch):
                         lambda **kwargs: {"ok": False, "error": "Valid email and password are required"})
     code, result = post(base, "/api/v1/hub/archive-org/auth", {"email": "invalid"})
     assert code == 400 and result["error"] == "Valid email and password are required"
+
+
+@pytest.mark.parametrize("action", ["enable", "install", "repair", "source", "starter", "chat"])
+def test_plugin_unlock_resumes_auto_mounts_once(server, monkeypatch, action):
+    from romarr import chat_agent
+    base, service, _ = server
+    service.downloads_disabled_by_policy = True
+    mounted = []
+    enabled = set()
+    monkeypatch.setattr(app.hub, "has_download_plugin", lambda: bool(enabled))
+    monkeypatch.setattr(service.cloud_jobs, "automount", lambda: mounted.append(True))
+
+    def activate(slug="pack"):
+        if slug != "search-only":
+            enabled.add(slug)
+        return {"ok": True}
+
+    for name in ("enable", "install", "repair_plugin", "install_starter_pack"):
+        monkeypatch.setattr(app.hub, name, activate)
+    path = "/api/v1/hub/plugin"
+    assert post(base, path, {"slug": "search-only", "action": "enable"})[0] == 200
+    assert not mounted
+    if action == "chat":
+        assert chat_agent._manage_plugin(service, {"slug": "plugin", "action": "enable"}, None)["ok"]
+    elif action == "starter":
+        assert post(base, "/api/v1/hub/starter-pack", {})[0] == 403
+        assert not mounted and not enabled
+        return
+    elif action == "source":
+        assert post(base, "/api/v1/hub/source/install", {"url": "https://github.com/example/plugin"})[0] == 200
+    else:
+        assert post(base, path, {"slug": "plugin", "action": action})[0] == 200
+    assert mounted == [True]
+    assert post(base, path, {"slug": "plugin", "action": "enable"})[0] == 200
+    assert mounted == [True]
+
+
+def test_queued_auto_mount_rechecks_policy(server, monkeypatch):
+    from types import SimpleNamespace
+    from romarr import cloud_jobs
+    _, service, _ = server
+    queued, mounted = [], []
+    jobs = service.cloud_jobs
+    monkeypatch.setattr(jobs, "cloud", SimpleNamespace(
+        cfg=lambda: {"mounts": [{"id": "auto", "auto": True}, {"id": "manual"}]},
+        rclone=SimpleNamespace(available=True)))
+    monkeypatch.setattr(cloud_jobs, "fuse_available", lambda: (True, ""))
+    monkeypatch.setattr(jobs, "mount", mounted.append)
+    monkeypatch.setattr(cloud_jobs, "threading", SimpleNamespace(
+        Thread=lambda **kw: SimpleNamespace(start=lambda: queued.append(kw["target"]))))
+    jobs.automount()
+    monkeypatch.setattr(service, "downloads_allowed", lambda: False)
+    queued[0]()
+    assert not mounted
+    monkeypatch.setattr(service, "downloads_allowed", lambda: True)
+    jobs.automount()
+    queued[1]()
+    assert mounted == ["auto"]

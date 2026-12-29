@@ -258,14 +258,28 @@ goes with it. The page is `Cache-Control: no-store`.
 
 Then the id_token itself is validated claim by claim — `iss` equals the
 configured issuer, `aud` contains our client_id, `exp`/`iat` are sane, `azp`
-(if present) is us — and its **signature is verified against the IdP's JWKS**
-when `cryptography` is installed. Without it, ROMarr falls back to the channel
-trust OIDC Core §3.1.3.7 allows (the token came straight from the token
-endpoint over TLS) — **https issuers only**; an http issuer with no verifier is
-refused, because there is no trusted channel to lean on. A required group or an
+(if present) is us. **Signature verification is mandatory.** Asymmetric
+tokens require the IdP's JWKS and an installed cryptography verifier; HS256
+requires the configured client secret. Supported algorithms are HS256,
+RS256/RS384/RS512 and ES256/ES384/ES512. PS variants and EdDSA are not
+supported. TLS alone is insufficient. If native OIDC was configured with verification disabled,
+set ROMARR_OIDC_VERIFY_SIGNATURE=true in the server environment. The environment
+overrides the saved settings; redeploy or recreate the container, or restart
+a source installation with the updated environment before signing in.
+The shipped amd64/arm64 Docker images include the verifier; Alpine arm/v7
+and source installs without it reject asymmetric tokens. A required group or an
 email allowlist is enforced last, and a *missing* `groups` claim fails a group
 restriction rather than satisfying it. The client secret is stored write-only
 and never returned by any settings response.
+
+Automated coverage uses valid synthetic tokens and mock configurations:
+test_valid_asymmetric_id_token_verifies_against_jwks checks RSA;
+test_valid_ecdsa_id_token_verifies_against_jwks checks ES256, ES384 and ES512;
+test_asymmetric_verification_requires_crypto and
+test_disabled_verification_does_not_allow_sign_in check fail-closed behavior.
+The Docker image build separately checks that RSA and EC primitives import
+on supported architectures. That import smoke is not an identity-provider
+login test.
 
 ### OIDC account roles
 
@@ -439,6 +453,28 @@ build-provenance attestations, and releases carry software bills of materials;
 older releases do not. What is and is not covered, and how to verify a download,
 is in [docs/SUPPLY-CHAIN.md](docs/SUPPLY-CHAIN.md).
 
+## Integration transport
+
+- **Encrypted NNTP requires certificate and hostname verification.** If a
+  private CA issues the server certificate, configure the trusted PEM CA file
+  on the Standalone Usenet downloader. If a saved configuration disables
+  verification, enable it before connecting with TLS. Covered by
+  `test_nntps_rejects_disabled_verification_before_connecting` and
+  `test_nntps_uses_trusted_ca_and_hostname_validation` in
+  [tests/test_standalone_nntp.py](tests/test_standalone_nntp.py).
+- **Sunshine admin credentials require an authenticated TLS connection.**
+  The normal system trust store and hostname verification are used by default.
+  For Sunshine's generated self-signed certificate, copy its public PEM
+  certificate through a trusted route to the ROMarr host and set
+  `MOONLIGHT_CERT_FILE`. ROMarr verifies that exact certificate before sending
+  credentials. Renew the configured certificate when Sunshine rotates it.
+  Covered by `test_sunshine_authenticates_transport_before_sending_credentials`
+  in [tests/test_moonlight.py](tests/test_moonlight.py).
+- **Wolf browser pairing links require a configured HTTPS proxy.** Use the
+  in-app PIN relay or set `WOLF_PIN_BASE_URL` to a trusted HTTPS reverse proxy.
+  Covered by `test_wolf_pending_requests_only_advertise_configured_https_pin_page`
+  in [tests/test_moonlight.py](tests/test_moonlight.py).
+
 ## What is not protected
 
 Stated so nobody assumes otherwise:
@@ -480,7 +516,8 @@ Stated so nobody assumes otherwise:
   ROMarr process that can open the Wolf socket still has access to Wolf's full
   API. Keep `WOLF_SOCKET_PATH` private to ROMarr or put `WOLF_API_URL` behind a
   private proxy that allows only those methods and paths; do not expose Wolf's
-  API on a general network.
+  API on a general network. Wolf's API can also pair clients and execute
+  arbitrary commands, so access to its socket grants broad host capability.
 - **The Docker Compose example hardens the container** with a read-only root
   filesystem, `no-new-privileges`, all capabilities dropped except the three
   needed by the root entrypoint to own `/config` and switch to `PUID:PGID`, and

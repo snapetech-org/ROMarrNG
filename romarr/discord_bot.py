@@ -257,7 +257,7 @@ class DiscordBot:
                 continue
             payload = {"content": _format_notice(*notice, escape), "allowed_mentions": {"parse": []},
                        "flags": 4}
-            connection = http.client.HTTPSConnection(endpoint.hostname, timeout=10)
+            connection = http.client.HTTPSConnection(endpoint.hostname, timeout=10)  # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected -- HTTPSConnection verifies certificates by default; endpoint is the validated Discord webhook host
             try:
                 connection.request("POST", endpoint.path + "?wait=true",
                                    body=json.dumps(payload).encode(),

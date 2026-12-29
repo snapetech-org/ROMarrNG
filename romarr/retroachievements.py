@@ -216,7 +216,7 @@ class Catalogue:
         # The official endpoint takes its key in the query string, so do not
         # send this through clients that log every URL when LOG_LEVEL=DEBUG.
         # HTTPSConnection never follows redirects; keep debuglevel at zero.
-        connection = http.client.HTTPSConnection(_HOST, timeout=3)
+        connection = http.client.HTTPSConnection(_HOST, timeout=3)  # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected -- fixed official HTTPS host with default certificate verification
         try:
             query = urlencode({"y": key, "i": system, "f": 1, "h": 1})
             connection.request("GET", _PATH + "?" + query,

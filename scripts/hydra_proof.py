@@ -57,6 +57,10 @@ class Api:
     """ROMarr's HTTP API, JSON in and out."""
 
     def __init__(self, base: str, api_key: str = "", timeout: int = 120):
+        parts = urllib.parse.urlsplit(base)
+        if (parts.scheme.lower() not in {"http", "https"} or not parts.hostname
+                or parts.username or parts.password or parts.query or parts.fragment):
+            raise ValueError("ROMarr URL must be a valid HTTP(S) server URL")
         self.base = base.rstrip("/")
         self.api_key = api_key
         self.timeout = timeout
@@ -71,7 +75,7 @@ class Api:
             request.add_header("Content-Type", "application/json")
             request.data = json.dumps(body).encode()
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- operator-supplied base URL is restricted to HTTP(S) in Api.__init__
                 raw = response.read()
         except urllib.error.HTTPError as err:
             raw = err.read()
@@ -98,7 +102,7 @@ def serve_fixture(host: str = "127.0.0.1", port: int = 0):
         handle.write("User-agent: *\nAllow: /\n")
     httpd = ThreadingHTTPServer(("0.0.0.0" if host not in ("127.0.0.1", "localhost") else host, port),
                                 partial(_Quiet, directory=root))
-    base = f"http://{host}:{httpd.server_address[1]}"
+    base = urllib.parse.urlunsplit(("http", f"{host}:{httpd.server_address[1]}", "", "", ""))
     source = {"name": "ROMarr proof source", "downloads": [{
         "title": FIXTURE_TITLE, "platform": FIXTURE_PLATFORM, "fileSize": "32 KB",
         "uploadDate": "2026-11-23T00:00:00Z", "uris": [f"{base}/{FIXTURE_FILE}"]}]}

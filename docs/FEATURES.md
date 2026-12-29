@@ -10,7 +10,11 @@ Start with the [setup walkthrough](GETTING-STARTED.md) for your first import. Th
 
 **System → Tasks** shows scheduled jobs, their intervals and their latest results. Completed-download import, wanted searches, RSS, lists and update checks can be managed there. A working connection does not guarantee that a source holds the file you want.
 
-Failed or stalled releases may be blocklisted with a reason, allowing another result to be tried. Inspect **Queue**, **History** and **Blocklist** when a request is not progressing.
+Failed or stalled releases may be blocklisted with a reason, allowing another result to be tried. So is a download that finished but holds no ROM for the platform you asked for, such as the Nintendo DS version of a Game Boy Advance game: the release, or the one file taken from a collection, is blocked for that platform only, so a request for the other one can still use it. A finished update that is no newer than the one in the library, or is for another title ID, is blocklisted too (see [Updates and DLC](UPDATES-AND-DLC.md#updates-you-already-have)). When downloads of one game keep dying with no import between them, the first two are replaced at once; from the third, the replacement waits for the Wanted backoff, as long as the Wanted search is on and the game is monitored. Until that search is due, RSS sync and other automatic grabs skip the game too (a manual request still grabs it). An integration request (Cartridge, Seerr-style peers) on such a game stays `searching` while it waits, and the later automatic grab carries it, so its progress and imported assets still reach the request. Inspect **Queue**, **History** and **Blocklist** when a request is not progressing.
+
+A release must name the game you asked for and no other. Words after the name that are not release metadata make it another title, so a search for *BioShock* refuses `BioShock.Infinite.XBOX360-COMPLEX`. Regions, languages, platforms, release groups, disc numbers, DLC suffixes and named editions (*Game of the Year*, *Complete Edition*, *Platinum Hits*) do not count. Where the extra word may mean another version of the game (*Remastered*, *HD*, *Ultimate*, *Gold*), the release is still usable but ranks below the exact title. Interactive Search lists refused releases with the word that refused them. If a subtitle does name the same game, grab the release there by hand, or add its name under the game's **Additional titles** so automatic searches accept it. An Interactive Search over every platform is for browsing, so there longer names only rank lower.
+
+A `.zip` or `.7z` ending is not evidence of a platform, because an archive can hold anything. Such a release needs the platform's name, a real ROM or disc extension, its indexer category or another platform signal. Arcade boards and other systems where the archive is the ROM keep it as evidence. When a title names no platform at all, an indexer category that belongs to one other console refuses it: `Bionicle Heroes (us)` filed under Console/NDS is not taken for a Game Boy Advance request. A title that does name the platform wins over the category, because some indexers file several handhelds in one place.
 
 Demo, kiosk and trial builds are refused, as are executables named like a ROM or disc image (`Game.iso.exe`); a PC release may still be an installer. **Settings → Profiles** also holds a Usenet minimum age, which waits for a new post to reach your news server, and a Usenet retention, which skips posts your server has already expired. Both are off at 0. An `.nzb` result in a Torznab feed is sent to the Usenet client.
 
@@ -151,15 +155,15 @@ The standard Docker image is Alpine and does not include the Playwright client. 
 ghcr.io/snapetech-org/romarrng:browser
 ```
 
-That image includes the Playwright client, not Chromium. Run a compatible Playwright server separately and enter its WebSocket address in the client's **Browser Host** field. The currently pinned client/server version is **1.62.0**:
+That image includes the Playwright client, not Chromium. Run a compatible Playwright server separately and enter its WebSocket address in the client's **Browser Host** field. The currently pinned client/server version is **1.65.3**:
 
 ```bash
 docker run -d --name playwright --restart unless-stopped -p 3000:3000 \
-  --init --ipc=host mcr.microsoft.com/playwright:v1.62.0-noble \
-  npx -y playwright@1.62.0 run-server --port 3000 --host 0.0.0.0
+  --init --ipc=host mcr.microsoft.com/playwright:v1.65.3-noble \
+  npx -y playwright@1.65.3 run-server --port 3000 --host 0.0.0.0
 ```
 
-Use `ws://HOST:3000` as Browser Host, with an address reachable from ROMarr. Keep this endpoint on a trusted network. Client and server Playwright versions must agree. A source install can install Playwright and Chromium into its own environment instead; browser binaries require substantially more disk and RAM than the base app.
+Use `wss://HOST:3000` as Browser Host, with an address reachable from ROMarr. Keep this endpoint on a trusted network. Client and server Playwright versions must agree. A source install can install Playwright and Chromium into its own environment instead; browser binaries require substantially more disk and RAM than the base app.
 
 CAPTCHAs, access challenges and blocked downloads can stop a fetch. The client reports the reason; it does not promise to bypass source restrictions.
 
@@ -191,7 +195,7 @@ A generic webhook with a **Signing Secret** (16 characters or more) signs each d
 
 ## GG Requestz
 
-GG Requestz sends approved requests to ROMarr. Open **System → GG Requestz requests** for the setting built for your install. Configure the webhook in **GG Requestz**, not as a ROMarr shell command:
+GG Requestz sends approved requests to ROMarr. Open **System → Status**, select **Show Advanced**, and use **GG Requestz Webhook** for your install. Configure the webhook in **GG Requestz**, not as a ROMarr shell command:
 
 ```env
 REQUEST_WEBHOOK_URL=http://romarr:6868/api/v1/webhook/ggrequestz?apikey=<ROMARR_API_KEY>

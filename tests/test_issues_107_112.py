@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 
 import pytest
+from _test_http import open_loopback
 
 from romarr.app import ROMarr, make_handler
 from romarr.library import import_rom, platform_dir
@@ -39,7 +40,7 @@ def test_issue_112_favicon_routes_and_head_links(tmp_path):
     server, base = _start_server(service)
     try:
         for path in ("/favicon.ico", "/favicon.svg"):
-            with urllib.request.urlopen(base + path, timeout=5) as resp:
+            with open_loopback(base + path, timeout=5) as resp:
                 assert resp.status == 200
                 assert "image/svg+xml" in resp.headers.get("Content-Type", "")
                 body = resp.read().decode("utf-8")
@@ -76,7 +77,7 @@ def test_issue_111_wanted_missing_remove_empty_platform(tmp_path):
             f"{base}/api/v1/wanted/missing?game=Chrono+Trigger&platform=",
             method="DELETE",
         )
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with open_loopback(req, timeout=5) as resp:
             assert resp.status == 200
             assert json.loads(resp.read()) == {"deleted": True}
 
@@ -87,7 +88,7 @@ def test_issue_111_wanted_missing_remove_empty_platform(tmp_path):
             headers={"Content-Type": "application/json"},
             method="DELETE",
         )
-        with urllib.request.urlopen(req2, timeout=5) as resp2:
+        with open_loopback(req2, timeout=5) as resp2:
             assert resp2.status == 200
             assert json.loads(resp2.read()) == {"deleted": True}
 
@@ -99,7 +100,7 @@ def test_issue_111_wanted_missing_remove_empty_platform(tmp_path):
             method="DELETE",
         )
         with pytest.raises(urllib.error.HTTPError) as exc:
-            urllib.request.urlopen(req3, timeout=5)
+            open_loopback(req3, timeout=5)
         assert exc.value.code == 400
     finally:
         server.shutdown()
@@ -362,7 +363,7 @@ def test_issue_93_rom_hub_pin_updated():
     reach enrich plugins, GitHub token for listings, 512 core cap, and the
     catalogue pointing at 23 republished plugin tags."""
     root = pathlib.Path(__file__).resolve().parents[1]
-    expected_sha = "985ddf50373dc42fcab578ee2792537f02333814"
+    expected_sha = "da5a1811bac2e477e87bdb026f311d3ff9cf834f"
     # The CI install pin lives in the hash-pinned lock (locks/ci.in, locks/ci.txt),
     # not in the workflow, so the lock files take docker.yml's place here.
     for rel in ("Dockerfile", "Dockerfile.browser", "docs/PLUGINS.md",

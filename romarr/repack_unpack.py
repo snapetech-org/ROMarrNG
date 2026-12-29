@@ -351,7 +351,7 @@ def run_restricted(cmd: list[str], workdir: Path, *, timeout: int = TIMEOUT_SECO
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     tool = Path(cmd[0]).name
     try:
-        proc = subprocess.Popen(restricted_command(cmd, workdir, timeout=timeout),
+        proc = subprocess.Popen(restricted_command(cmd, workdir, timeout=timeout),  # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1 -- supported runtime starts at Python 3.11; errors= is available since 3.6
                                 cwd=str(workdir), env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, errors="replace", **kwargs)

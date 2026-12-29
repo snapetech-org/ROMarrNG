@@ -1,6 +1,7 @@
 """Disposable Git/source update safety tests; never start a real ROMarr service."""
 from __future__ import annotations
 
+import ast
 import os
 import shutil
 import subprocess
@@ -12,6 +13,19 @@ from types import SimpleNamespace
 import pytest
 
 from romarr import update_safety as safety
+
+
+def _read_literal_module(path):
+    """Read generated assignment-only metadata without executing it."""
+    module = ast.parse(path.read_text(encoding="utf-8"))
+    values = {}
+    for node in module.body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if isinstance(target, ast.Name):
+            values[target.id] = ast.literal_eval(node.value)
+    return values
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX/systemd-only worker")
 
@@ -797,9 +811,9 @@ def test_real_release_worker_publishes_exact_version_and_revision(checkout, monk
     result=safety.launch(env,"refs/tags/"+tag);assert result["ok"]
     worker=_execute_preview_worker(repo,env)
     assert worker.returncode==0,(repo/".git"/safety.LOG_NAME).read_text()
-    version={};exec((repo/"romarr/_version.py").read_text(),version)
+    version=_read_literal_module(repo/"romarr/_version.py")
     assert version["__version__"]==tag[1:]
-    info={};exec((repo/"romarr/_build_info.py").read_text(),info)
+    info=_read_literal_module(repo/"romarr/_build_info.py")
     assert info["romarr_build_kind"]=="release" and info["romarr_source_revision"]==new
     assert info["romarr_source_ref"]=="refs/tags/"+tag
     assert git("status","--porcelain",cwd=repo)==""
@@ -812,15 +826,15 @@ def test_preview_restore_reinstates_previous_tagged_build_identity(checkout, mon
     result=controls.apply_pr(service,{"confirm":True,"number":201,"head":info["head"],"base":info["base"],"acknowledgement":"APPLY PR #201"})
     assert result["ok"]
     worker=_execute_preview_worker(repo,env);assert worker.returncode==0
-    generated={};exec((repo/"romarr/_build_info.py").read_text(),generated)
+    generated=_read_literal_module(repo/"romarr/_build_info.py")
     assert generated["romarr_build_kind"]=="development" and generated["romarr_source_ref"]=="refs/pull/201/head"
-    version={};exec((repo/"romarr/_version.py").read_text(),version)
+    version=_read_literal_module(repo/"romarr/_version.py")
     assert version["__version__"]=="0.0.0+unknown"
     env.commit=info["head"]
     assert controls.restore_preview(service,{"confirm":True,"backup_id":result["backup_id"]})["ok"]
     worker=_execute_preview_worker(repo,env);assert worker.returncode==0
-    version={};exec((repo/"romarr/_version.py").read_text(),version)
-    generated={};exec((repo/"romarr/_build_info.py").read_text(),generated)
+    version=_read_literal_module(repo/"romarr/_version.py")
+    generated=_read_literal_module(repo/"romarr/_build_info.py")
     assert version["__version__"]=="1.10.0"
     assert generated["romarr_source_revision"]==info["base"]
     assert generated["romarr_source_ref"]=="refs/tags/v1.10.0"
@@ -890,3 +904,120 @@ def test_tracked_ignore_rules_allow_source_build_identity_publication(tmp_path):
     (repo/".gitignore").write_bytes((project/".gitignore").read_bytes())
     for name in ("romarr/_version.py","romarr/_build_info.py"):
         subprocess.run(["git","check-ignore","-q",name],cwd=repo,env=safety._safe_git_env(),check=True)
+
+
+def test_tracked_ignore_rules_keep_runtime_state_out_of_update_preflight(tmp_path):
+    """Live runtime files written beside romarr.json must not block git/LXC self-updates."""
+    project = Path(__file__).resolve().parents[1]
+    repo = tmp_path / "runtime-ignore-check"
+    repo.mkdir()
+    git("init", "-q", str(repo))
+    (repo / ".gitignore").write_bytes((project / ".gitignore").read_bytes())
+    git("add", ".gitignore", cwd=repo)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init", cwd=repo)
+
+    runtime_files = (
+        "romarr.json",
+        "romarr.json.bak",
+        ".romarr-abc123.tmp",
+        ".romarr-selfupdate.sh",
+        "backlog.db",
+        "backlog.db-wal",
+        "backlog.db-shm",
+        "romarr-soundtracks.db",
+        "romarr-soundtracks.db-wal",
+        "romarr-soundtracks-086898a2.db",
+        "romarr-soundtracks-086898a2.db-wal",
+        "romarr-hashes.json",
+        "netplay_invites.json",
+        "plug-and-play.json",
+        "rclone.conf",
+        "cloud-secrets.json",
+        "backups/romarr-backup-20261225.json",
+        "cache/dats/sample.bin",
+        "chat/history.json",
+        "dats/nointro.dat",
+        "extension_downloads/sample.zip",
+        "metadata-cache/igdb.json",
+        "rclone-cache/vfs.bin",
+        "rom-hub/plugins.json",
+        "save-sync/ledger.json",
+        "screenshots/shot.png",
+        "storefronts/vault.json",
+        "titledb/versions.json",
+        "tools/mdm/misterdownloadmanager",
+    )
+    for rel in runtime_files:
+        target = repo / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("runtime", encoding="utf-8")
+
+    status = git("status", "--porcelain", "--untracked-files=all", cwd=repo)
+    assert status == ""
+
+
+def test_rollback_preserves_runtime_files_unignored_at_older_revision(checkout, monkeypatch):
+    """Restoring an older revision lacking newer runtime ignore rules must succeed and keep state."""
+    import threading
+    from romarr import release_controls as controls
+    from romarr.store import Store
+
+    publisher, repo, _origin, env = checkout
+    env.can_apply = True
+    base = git("rev-parse", "HEAD", cwd=publisher)
+    git("checkout", "-qb", "preview-runtime-ignore", cwd=publisher)
+    (publisher / ".gitignore").write_text(
+        ".venv/\nromarr/_version.py\nromarr/_build_info.py\n/backlog.db\n/cloud-secrets.json\n/save-sync/\n"
+    )
+    git("add", ".gitignore", cwd=publisher)
+    git("commit", "-qm", "preview adds runtime ignores", cwd=publisher)
+    head = git("rev-parse", "HEAD", cwd=publisher)
+    git("push", "-q", "origin", "HEAD:refs/pull/202/head", cwd=publisher)
+
+    info = {
+        "number": 202, "head": head, "base": base, "draft": False, "checks_passed": True,
+        "source_ref": "refs/pull/202/head", "build_guidance": "separate preview build",
+    }
+    monkeypatch.setattr(controls, "inspect_pr", lambda number: info)
+    monkeypatch.setattr(controls.selfupdate, "detect", lambda: env)
+    old_run = safety.subprocess.run
+    monkeypatch.setattr(
+        safety.subprocess, "run",
+        lambda args, **kwargs: SimpleNamespace(returncode=0, stdout="", stderr="") if args[0] == "systemd-run" else old_run(args, **kwargs),
+    )
+    store = Store(repo.parent / "settings.json")
+    store.update_settings({"auto_update": True})
+    service = SimpleNamespace(_lock=threading.RLock(), queue=[], store=store)
+
+    applied = controls.apply_pr(service, {
+        "confirm": True, "number": 202, "head": head, "base": base, "acknowledgement": "APPLY PR #202",
+    })
+    assert applied["ok"]
+    worker = _execute_preview_worker(repo, env)
+    assert worker.returncode == 0, (repo / ".git" / safety.LOG_NAME).read_text()
+    env.commit = head
+
+    # Also configure a checkout-local core.excludesFile to ensure rollback preserves it.
+    local_excl = repo.parent / "local.excludes"
+    local_excl.write_text("editor-local.txt\n", encoding="utf-8")
+    git("config", "core.excludesFile", str(local_excl), cwd=repo)
+    (repo / "editor-local.txt").write_text("local-note", encoding="utf-8")
+
+    # Preview creates runtime files ignored at preview HEAD, but unignored at older `base`.
+    (repo / "backlog.db").write_text("sqlite-state", encoding="utf-8")
+    (repo / "cloud-secrets.json").write_text('{"token":"keep"}', encoding="utf-8")
+    (repo / "save-sync").mkdir()
+    (repo / "save-sync" / "ledger.json").write_text('{"saves":[]}', encoding="utf-8")
+
+    restored = controls.restore_preview(service, {"confirm": True, "backup_id": applied["backup_id"]})
+    assert restored["ok"]
+    worker2 = _execute_preview_worker(repo, env)
+    assert worker2.returncode == 0, (repo / ".git" / safety.LOG_NAME).read_text()
+    assert git("rev-parse", "HEAD", cwd=repo) == base
+    assert not (repo / ".git" / safety.LOCK_NAME).exists()
+    assert (repo / "backlog.db").read_text(encoding="utf-8") == "sqlite-state"
+    assert (repo / "cloud-secrets.json").read_text(encoding="utf-8") == '{"token":"keep"}'
+    assert (repo / "save-sync" / "ledger.json").read_text(encoding="utf-8") == '{"saves":[]}'
+    assert (repo / "editor-local.txt").read_text(encoding="utf-8") == "local-note"
+    # Ordinary Git status after rollback and cleanup must stay clean for future preflights.
+    assert git("status", "--porcelain", "--untracked-files=all", cwd=repo) == ""

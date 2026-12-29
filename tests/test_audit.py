@@ -10,6 +10,11 @@ from romarr.app import ROMarr
 from romarr.dat import Dat, parse_dat
 
 
+def _legacy_sha1(data: bytes) -> str:
+    """The SHA-1 value required by legacy DAT records, never a security hash."""
+    return hashlib.sha1(data, usedforsecurity=False).hexdigest()  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
+
+
 DAT_XML = """<?xml version="1.0"?>
 <datafile><header><name>Test</name></header>
   <game name="Good Game (USA)">
@@ -39,6 +44,11 @@ def test_failed_hash_save_releases_the_audit_gate(tmp_path):
     service = _svc(tmp_path)
     other = _svc(tmp_path / "other")
     service.dats = DatIndex()
+    old_sha = "a" * 40
+    service.hashes.add(old_sha, "Previously indexed", "snes", True, "snes/old.smc")
+    service.hashes.save(strict=True)
+    saved = service.hashes.path.read_bytes()
+    (service.library / "snes").mkdir(parents=True)
 
     index_temp_path = service.hashes.path.with_suffix(service.hashes.path.suffix + ".tmp")
     index_temp_path.parent.mkdir(parents=True, exist_ok=True)
@@ -49,6 +59,8 @@ def test_failed_hash_save_releases_the_audit_gate(tmp_path):
         assert not service._audit_thread.is_alive()
         assert service._audit_state["status"] == "failed"
         assert other._audit_state == {}
+        assert service.hashes.by_sha1(old_sha).name == "Previously indexed"
+        assert service.hashes.path.read_bytes() == saved
         assert service._audit_state["finished"]
         assert not service._audit_blocks_rename("snes")
         assert service.restore_duplicate("missing", "missing")["error"] != (
@@ -58,6 +70,7 @@ def test_failed_hash_save_releases_the_audit_gate(tmp_path):
     service.audit_library("snes")
     service._audit_thread.join(timeout=5)
     assert service._audit_state["status"] == "done"
+    assert service.hashes.by_sha1(old_sha) is None
 
 
 def test_the_audit_distinguishes_size_collisions_and_duplicates(tmp_path):
@@ -71,7 +84,7 @@ def test_the_audit_distinguishes_size_collisions_and_duplicates(tmp_path):
     <rom name="Good Game (USA).smc" size="{len(good)}"
          crc="{zlib.crc32(good) & 0xFFFFFFFF:08x}"
          md5="{hashlib.md5(good).hexdigest()}"
-         sha1="{hashlib.sha1(good).hexdigest()}"/>
+         sha1="{_legacy_sha1(good)}"/>
   </game>
 </datafile>"""
     svc = _svc(tmp_path)
@@ -113,7 +126,7 @@ def test_unrelated_files_are_excluded_from_library_audit(tmp_path):
     <rom name="Good Game (USA).smc" size="{len(good)}"
          crc="{zlib.crc32(good) & 0xFFFFFFFF:08x}"
          md5="{hashlib.md5(good).hexdigest()}"
-         sha1="{hashlib.sha1(good).hexdigest()}"/>
+         sha1="{_legacy_sha1(good)}"/>
   </game>
 </datafile>"""
     svc = _svc(tmp_path)
@@ -167,7 +180,7 @@ def test_quarantine_and_restore_are_available_from_the_audit_result(tmp_path):
            '<rom name="Game.zip" size="' + str(len(body)) + '" crc="'
            + f"{zlib.crc32(body) & 0xFFFFFFFF:08x}" + '" md5="'
            + hashlib.md5(body).hexdigest() + '" sha1="'
-           + hashlib.sha1(body).hexdigest() + '"/></game></datafile>')
+           + _legacy_sha1(body) + '"/></game></datafile>')
     svc = _svc(tmp_path)
     index = DatIndex()
     index.add(parse_dat(xml))
@@ -244,7 +257,7 @@ def test_audit_and_quarantine_work_with_custom_platform_folders(tmp_path):
            '<rom name="Game.smc" size="' + str(len(body)) + '" crc="'
            + f"{zlib.crc32(body) & 0xFFFFFFFF:08x}" + '" md5="'
            + hashlib.md5(body).hexdigest() + '" sha1="'
-           + hashlib.sha1(body).hexdigest() + '"/></game></datafile>')
+           + _legacy_sha1(body) + '"/></game></datafile>')
     svc = _svc(tmp_path)
     svc.store.update_settings({"platform_folders": {"snes": "Nintendo - Super Nintendo"}})
     index = DatIndex()
@@ -269,7 +282,7 @@ def test_audit_and_quarantine_work_with_custom_platform_folders(tmp_path):
 
 
 def test_audit_keeps_library_root_snapshot_if_library_changes_mid_audit(tmp_path, monkeypatch):
-    """Changing svc.library mid-audit must not raise ValueError on path.relative_to."""
+    """Finish counting the original shelf without publishing it into a new scope."""
     import hashlib
     import zlib
     import romarr.dat as dat_mod
@@ -281,11 +294,15 @@ def test_audit_keeps_library_root_snapshot_if_library_changes_mid_audit(tmp_path
            '<rom name="Good.smc" size="' + str(len(body)) + '" crc="'
            + f"{zlib.crc32(body) & 0xFFFFFFFF:08x}" + '" md5="'
            + hashlib.md5(body).hexdigest() + '" sha1="'
-           + hashlib.sha1(body).hexdigest() + '"/></game></datafile>')
+           + _legacy_sha1(body) + '"/></game></datafile>')
     svc = _svc(tmp_path)
     index = DatIndex()
     index.add(parse_dat(xml))
     svc.dats = index
+    old_sha = "9" * 40
+    svc.hashes.add(old_sha, "Last complete", "snes", True, "snes/previous.smc")
+    svc.hashes.save(strict=True)
+    saved = svc.hashes.path.read_bytes()
 
     shelf = tmp_path / "lib" / "snes"
     shelf.mkdir(parents=True)
@@ -306,12 +323,16 @@ def test_audit_keeps_library_root_snapshot_if_library_changes_mid_audit(tmp_path
     out = svc.audit_library("snes")
     assert "error" not in out
     state = _wait_done(svc)
-    assert state["status"] == "done"
+    assert state["status"] == "partial"
+    assert "changed" in state["error"]
     assert state["scanned"] == 3
     assert state["verified"] == 2
     assert state["bad"] == 0
     assert state["unknown"] == 1
     assert len(state["duplicates"]) == 1
+    assert svc.hashes.by_sha1(old_sha).name == "Last complete"
+    assert svc.hashes.path.read_bytes() == saved
+    assert svc.duplicate_quarantine_state()["preview"]["groups"] == []
 
 
 def _zip_dat_index(entries):
@@ -324,7 +345,7 @@ def _zip_dat_index(entries):
             f'<game name="{name}"><rom name="{name}" size="{len(body)}" '
             f'crc="{zlib.crc32(body) & 0xFFFFFFFF:08x}" '
             f'md5="{hashlib.md5(body).hexdigest()}" '
-            f'sha1="{hashlib.sha1(body).hexdigest()}"/></game>')
+            f'sha1="{_legacy_sha1(body)}"/></game>')
     index = DatIndex()
     index.add(parse_dat('<datafile><header><name>zip test</name></header>'
                         + ''.join(rows) + '</datafile>'))
@@ -856,7 +877,7 @@ def test_bad_dump_quarantine_checks_audit_category_and_raw_hash(tmp_path):
     original = b"BADBYTES"
     index = DatIndex()
     index.add(parse_dat(DAT_XML.format(
-        sha_good=hashlib.sha1(b"GOODGAME").hexdigest(),
+        sha_good=_legacy_sha1(b"GOODGAME"),
         md5_good=hashlib.md5(original).hexdigest(),
     )))
     svc = _svc(tmp_path)
@@ -870,7 +891,7 @@ def test_bad_dump_quarantine_checks_audit_category_and_raw_hash(tmp_path):
     assert "error" not in svc.audit_library("snes")
     state = _wait_done(svc)
     row, = state["bad_files"]
-    assert row["sha1"] == hashlib.sha1(original).hexdigest()
+    assert row["sha1"] == _legacy_sha1(original)
     selection = [{"file": row["file"]}]
     after_new_audit = svc.quarantine_audit_files(
         "snes", selection, "bad-dump", audit_started="older audit")

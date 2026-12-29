@@ -15,12 +15,16 @@ spec = importlib.util.spec_from_file_location(
     "romm_releases", ROOT / "scripts" / "romm_contract" / "romm_releases.py")
 releases = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(releases)
+contract_spec = importlib.util.spec_from_file_location(
+    "romm_contract", ROOT / "scripts" / "romm_contract" / "contract.py")
+romm_contract = importlib.util.module_from_spec(contract_spec)
+contract_spec.loader.exec_module(romm_contract)
 
-RECORD = {"minimum": "5.4.0", "stable": "5.5.2", "prerelease": "", "known_broken": ["5.5.1"]}
+RECORD = {"minimum": "5.5.2", "stable": "5.5.2", "prerelease": "", "known_broken": ["5.5.1"]}
 
 
 @pytest.mark.parametrize("version, status", [
-    ("5.5.2", "tested"), ("5.5.0", "tested"), ("v5.4.0", "tested"),
+    ("5.5.2", "tested"), ("5.5.0", "too_old"), ("v5.4.0", "too_old"),
     ("5.6.0", "newer"), ("5.6.0-beta.1", "prerelease"),
     ("5.3.1", "too_old"), ("4.9.2", "too_old"),
     ("5.5.1", "broken"), ("5.6.0-abc1234", "unknown"), ("", "unknown"), ("nightly", "unknown"),
@@ -37,6 +41,22 @@ def test_the_shipped_record_is_readable_and_consistent():
     assert romm_compat.assess(rec["stable"])["status"] == "tested"
 
 
+def test_contract_waits_for_romm_to_attach_files_after_a_scan(monkeypatch):
+    from types import SimpleNamespace
+
+    contract = romm_contract.Contract("http://romm.test")
+    contract.romm = SimpleNamespace(rescan=lambda: True, count=lambda: 2, _headers=lambda: {})
+    responses = iter([
+        SimpleNamespace(ok=True, json=lambda: {"items": [{"files": []}, {"files": []}]}),
+        SimpleNamespace(ok=True, json=lambda: {"items": [{"files": [{"id": 1}]},
+                                                           {"files": [{"id": 2}]}]}),
+    ])
+    monkeypatch.setattr(romm_contract.requests, "get", lambda *args, **kwargs: next(responses))
+    monkeypatch.setattr(romm_contract.time, "sleep", lambda _seconds: None)
+
+    assert contract.rescan_and_wait() == "scan found 2 ROMs with files attached"
+
+
 TAGS = ["1.6.2", "v2.0.0", "3.0.0", "5.4.0", "5.5.0-alpha.1", "5.5.0-beta.3", "5.5.0",
         "5.5.2", "5.6.0-alpha.1", "5.6.0-beta.2", "5.6.0-rc.1", "nightly-old", "5.6.0-beta.10"]
 
@@ -49,19 +69,19 @@ def test_releases_sort_prereleases_correctly_and_drop_history():
 
 
 def test_the_plan_tests_stable_newest_prerelease_floor_and_nightly():
-    record = {"minimum": "5.4.0", "tested": {"stable": "5.5.2", "prerelease": ""}, "known_broken": []}
+    record = {"minimum": "5.5.0", "tested": {"stable": "5.5.2", "prerelease": ""}, "known_broken": []}
     plan = releases.plan(TAGS, record)
     rows = {row["label"]: row for row in plan["include"]}
     assert rows["stable"]["romm"] == "5.5.2" and rows["prerelease"]["romm"] == "5.6.0-rc.1"
-    assert rows["floor"]["romm"] == "5.4.0"
+    assert rows["floor"]["romm"] == "5.5.0"
     assert rows["nightly"] == {"label": "nightly", "romm": "nightly", "blocking": False}
     assert plan["new"] == ["5.6.0-rc.1"]
 
 
 def test_no_prerelease_is_tested_once_its_stable_is_out():
-    record = {"minimum": "5.4.0", "tested": {"stable": "5.5.2"}, "known_broken": []}
+    record = {"minimum": "5.5.2", "tested": {"stable": "5.5.2"}, "known_broken": []}
     plan = releases.plan(["5.4.0", "5.5.0-beta.3", "5.5.2"], record)
-    assert [row["label"] for row in plan["include"]] == ["stable", "floor", "nightly"]
+    assert [row["label"] for row in plan["include"]] == ["stable", "nightly"]
     assert plan["new"] == []
 
 
@@ -78,7 +98,7 @@ def test_recording_a_passing_stable_clears_its_prerelease():
 
 
 def test_recording_a_failure_marks_the_release_broken_and_a_pass_unmarks_it():
-    record = {"minimum": "5.4.0", "tested": {"stable": "5.5.2", "prerelease": ""}, "known_broken": []}
+    record = {"minimum": "5.5.2", "tested": {"stable": "5.5.2", "prerelease": ""}, "known_broken": []}
     broken, changes = releases.record_results(record, [
         {"label": "prerelease", "requested": "5.6.0-beta.1", "ok": False}])
     assert broken["known_broken"] == ["5.6.0-beta.1"] and changes == ["5.6.0-beta.1 breaks ROMarr"]
@@ -88,14 +108,14 @@ def test_recording_a_failure_marks_the_release_broken_and_a_pass_unmarks_it():
 
 
 def test_nightly_never_lands_in_the_release_record():
-    record = {"minimum": "5.4.0", "tested": {"stable": "5.5.2"}, "known_broken": []}
+    record = {"minimum": "5.5.2", "tested": {"stable": "5.5.2"}, "known_broken": []}
     out, _ = releases.record_results(record, [{"label": "nightly", "requested": "nightly", "ok": False}])
     assert out["known_broken"] == []
 
 
 # --- Handheld Sync reads ask for a token that can read BIOS files ----------------
 
-def _service(username="admin", password="pw", api_token=""):
+def _service(username="admin", password="", api_token=""):
     config = SimpleNamespace(base_url="http://romm.test", username=username,
                              password=password, api_token=api_token)
     romm = SimpleNamespace(_config=config, token=lambda: "library-token")
@@ -109,7 +129,7 @@ def test_handheld_reads_use_a_grant_with_firmware_read(monkeypatch):
         return SimpleNamespace(ok=True, json=lambda: {"access_token": "read-token"})
 
     monkeypatch.setattr(handheld_romm.requests, "post", grant)
-    api = handheld_romm.from_service(_service())
+    api = handheld_romm.from_service(_service(password="test-password"))
     assert api._token(False) == "read-token"
     assert api._token(False) == "read-token"
     assert asked == [handheld_romm.READ_SCOPES]
@@ -141,14 +161,15 @@ def _findings(monkeypatch, version):
 
 
 @pytest.mark.parametrize("version, severity", [
-    ("4.9.2", "warning"), ("5.5.1", "warning"), ("5.6.0", "info"), ("5.6.0-beta.1", "info")])
+    ("4.9.2", "warning"), ("5.4.0", "warning"), ("5.5.1", "warning"),
+    ("5.6.0", "info"), ("5.6.0-beta.1", "info")])
 def test_health_flags_untested_or_old_romm(monkeypatch, version, severity):
     found = _findings(monkeypatch, version)
     assert [f["severity"] for f in found] == [severity]
     assert found[0]["id"] == "romm-version:lib1" and version in found[0]["title"] + found[0]["explanation"]
 
 
-@pytest.mark.parametrize("version", ["5.5.2", "5.4.0", "", "5.6.0-abc1234"])
+@pytest.mark.parametrize("version", ["5.5.2", "", "5.6.0-abc1234"])
 def test_health_is_quiet_for_tested_or_unknown_romm(monkeypatch, version):
     assert _findings(monkeypatch, version) == []
 

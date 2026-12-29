@@ -16,7 +16,7 @@ from __future__ import annotations
 from .import_duplicates import duplicate_reason, stream_sha1
 from .tar_archive import TAR_SUFFIXES, TarSource, is_tar_name
 from .switch_attach import ATTACH_PLATFORMS, attach_dir as switch_attach_dir, is_real_directory_chain
-from . import game_packages
+from . import game_packages, package_facts
 
 import contextlib
 import io
@@ -44,8 +44,9 @@ from .nested_zip import (MAX_OUTER_ZIP_MEMBERS, NestedZipIndex, StagingBudget,
                          check_zip_central_directory)
 from .limits import Budget, limit
 from .safe_files import source_file
-from .selection import (_basename, _cue_and_gdi_names, _names_in_sheet,
-                        _parent, pick_all_rom_sets, pick_rom_set)
+from .selection import (_XBOX360_CONTENT_ID, _basename, _cue_and_gdi_names,
+                        _layout_member_name, _names_in_sheet, _parent,
+                        pick_all_rom_sets, pick_rom_set)
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +63,29 @@ ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar") + TAR_SUFFIXES
 def is_archive_name(name):
     """Recognize complete archive extensions, including compressed TAR names."""
     return str(name).lower().endswith(ARCHIVE_SUFFIXES)
+
+
+#: A volume of a split archive: `.001`, `.r00` or `.z01`.
+_SPLIT_VOLUME = re.compile(r"\.(?:\d{3}|[r-z]\d{2})$", re.IGNORECASE)
+
+
+def _unread_name(name: str, *, unpacked: bool = False) -> bool:
+    """Whether a file's name says its contents are not known yet.
+
+    An archive nobody opened, one volume of an incomplete set, or a file its
+    client is still writing may each hold the ROM. A member `unpacked` from an
+    archive is complete whatever it is called, but `game.zip.partial` is still
+    an archive nobody opened.
+    """
+    from .downloaders import IN_PROGRESS_SUFFIXES
+
+    path = PurePosixPath(name)
+    if path.suffix.lower() in IN_PROGRESS_SUFFIXES:
+        if not unpacked:
+            return True
+        name = path.stem
+    return is_archive_name(name) or _SPLIT_VOLUME.search(name) is not None
+
 
 #: Handled by the standard library, with no tool to install.
 _STDLIB_ARCHIVES = (".zip",)
@@ -222,6 +246,9 @@ def rar_tool() -> RarTool | None:
 
 _RAR4_SIGNATURE = b"Rar!\x1a\x07\x00"
 _RAR5_SIGNATURE = b"Rar!\x1a\x07\x01\x00"
+_7Z_SIGNATURE = b"7z\xbc\xaf\x27\x1c"
+_ZIP_SIGNATURE = b"PK\x03\x04"
+_ZIP_SPAN_SIGNATURE = b"PK\x07\x08"
 
 
 def _rar_signature(path: Path) -> bytes:
@@ -235,6 +262,69 @@ def _rar_signature(path: Path) -> bytes:
         if head.startswith(signature):
             return signature
     return b""
+
+
+def _split_archive_kind(path: Path) -> str:
+    """Return `'7z'` or `'zip'` when `path` starts with that archive magic, else `''`."""
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(6)
+    except OSError:
+        return ""
+    if head.startswith(_7Z_SIGNATURE):
+        return "7z"
+    if head.startswith(_ZIP_SIGNATURE):
+        return "zip"
+    return ""
+
+
+def split_archive_sets(files) -> tuple[dict[Path, list[Path]], set[Path]]:
+    """Group non-RAR split archives (`.7z.001`.., `.zip.001`.., `.001`.., `.zip`+`.z01`..).
+
+    Returns `(sets, later)` matching `rar_sets`: `sets` maps the archive entry
+    point to all volumes in order, and `later` holds companion volumes that must
+    never be inspected on their own.
+    """
+    numbered: dict[tuple[Path, str], dict[int, Path]] = {}
+    zsplit: dict[tuple[Path, str], dict[int, Path]] = {}
+    zip_heads: dict[tuple[Path, str], Path] = {}
+    for path in files:
+        name = path.name.lower()
+        match = re.fullmatch(r"(.+)\.(\d{3})", name)
+        if match and int(match[2]) > 0:
+            numbered.setdefault((path.parent, match[1]), {})[int(match[2])] = path
+            continue
+        match = re.fullmatch(r"(.+)\.z(\d{2})", name)
+        if match and int(match[2]) > 0:
+            zsplit.setdefault((path.parent, match[1]), {})[int(match[2])] = path
+            continue
+        if name.endswith(".zip"):
+            zip_heads[(path.parent, name[:-4])] = path
+
+    sets: dict[Path, list[Path]] = {}
+    later: set[Path] = set()
+    for _key, volumes in numbered.items():
+        numbers = sorted(volumes)
+        if numbers != list(range(1, len(numbers) + 1)):
+            continue
+        ordered = [volumes[n] for n in numbers]
+        if _rar_signature(ordered[0]):
+            continue
+        if not _split_archive_kind(ordered[0]):
+            continue
+        sets[ordered[0]] = ordered
+        later.update(ordered[1:])
+    for key, zvols in zsplit.items():
+        head = zip_heads.get(key)
+        if head is None:
+            continue
+        numbers = sorted(zvols)
+        if numbers != list(range(1, len(numbers) + 1)):
+            continue
+        ordered = [head] + [zvols[n] for n in numbers]
+        sets[head] = ordered
+        later.update(ordered[1:])
+    return sets, later
 
 
 def _rar_volume_key(path: Path) -> tuple[tuple[str, str], int] | None:
@@ -311,6 +401,9 @@ class ImportResult:
     import_method: str = ""
     fallback_reason: str = ""
     sha1: str = ""
+    #: The download was read and holds files, none of them for this platform.
+    #: That is the release's doing, unlike a missing path or a full disc.
+    no_rom: bool = False
 
 
 def _canonical_component(value: str) -> str:
@@ -337,8 +430,8 @@ def is_safe_name(name: str, root: Path) -> bool:
     """
     normalized = name.replace("\\", "/")
     if (not normalized or normalized.endswith("/") or "\x00" in normalized
-            or normalized.startswith("/") or ":" in normalized
-            or ".." in normalized.split("/")):
+            or normalized.startswith("/") or normalized.lstrip().startswith("-")
+            or ":" in normalized or ".." in normalized.split("/")):
         return False
     root_resolved = root.resolve()
     return (root_resolved / name).resolve().is_relative_to(root_resolved)
@@ -426,7 +519,7 @@ class _Source:
 
     def rom_sets(self, platform):
         """Select ROM sets from the members this source exposes."""
-        return pick_all_rom_sets(self.names(), platform, read=self.read)
+        return pick_all_rom_sets(self.names(), platform, read=self.read, head=self.head)
 
     def read(self, name: str) -> bytes | None:
         raise NotImplementedError
@@ -434,12 +527,16 @@ class _Source:
     def head(self, name: str, size: int) -> bytes | None:
         """The first `size` bytes of a member, or None when that is not cheap.
 
-        Only a file already on disk answers; an archive member would have to
-        be extracted, so archives fall back to what the names say.
+        Stream-capable sources can answer without extracting a whole member.
+        Tools that would have to extract a member return None.
         """
         return None
 
-    def copy(self, name: str, destination: Path) -> None:
+    def loose_path(self, name: str) -> Path | None:
+        """Where a member lies on disk as a file of its own, or None."""
+        return None
+
+    def copy(self, name: str, destination: Path, *, max_bytes: int | None = None) -> int:
         raise NotImplementedError
 
     def hash(self, name: str, suffix: str = "") -> dict | None:
@@ -525,10 +622,46 @@ class _ZipSource(_Source):
             self.verification_budget.copy(src, out, maximum=limit("ROMARR_MAX_METADATA_BYTES", 1 << 20))
         return out.getvalue()
 
-    def copy(self, name, destination):
-        with self._reader() as archive, archive.open(name) as src, \
-                open(destination, "wb") as dst:
-            self.budget.copy(src, dst)
+    def head(self, name, size):
+        try:
+            with self._reader() as archive, archive.open(name) as member:
+                return member.read(size)
+        except (OSError, RuntimeError, zipfile.BadZipFile, KeyError, NotImplementedError):
+            return None
+
+    def member_size(self, name) -> int | None:
+        try:
+            with self._reader() as archive:
+                return int(archive.getinfo(name).file_size)
+        except (OSError, RuntimeError, zipfile.BadZipFile, KeyError):
+            return None
+
+    def copy(self, name, destination, *, max_bytes: int | None = None) -> int:
+        if max_bytes is not None:
+            declared = self.member_size(name)
+            if declared is not None and declared > max_bytes:
+                raise ArchiveSizeLimitError(
+                    f"{name} expands to {declared} bytes, exceeding the {max_bytes}-byte limit"
+                )
+        written = 0
+        try:
+            with self._reader() as archive, archive.open(name) as src, \
+                    open(destination, "wb") as dst:
+                while True:
+                    chunk = src.read(65536)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if max_bytes is not None and written > max_bytes:
+                        raise ArchiveSizeLimitError(
+                            f"{name} exceeded the {max_bytes}-byte extraction limit"
+                        )
+                    dst.write(chunk)
+        except ArchiveSizeLimitError:
+            with contextlib.suppress(OSError):
+                Path(destination).unlink(missing_ok=True)
+            raise
+        return written
 
     def hash(self, name, suffix=""):
         """Hash one member as it decompresses, a chunk at a time."""
@@ -576,7 +709,7 @@ class _BsdtarSource(_Source):
 
     def _extract_command(self, name: str) -> list[str]:
         """The command that writes member `name`, and nothing else, to stdout."""
-        return [self.tool, "-xOf", str(self.path), bsdtar_pattern(name)]
+        return [self.tool, "-xOf", str(self.path), "--", bsdtar_pattern(name)]
 
     def _check_size(self, name: str, written: int) -> None:
         """Raise if `written` bytes cannot be the whole of member `name`.
@@ -602,11 +735,85 @@ class _BsdtarSource(_Source):
         self._check_size(name, len(data))
         return data
 
-    def copy(self, name, destination):
-        with open(destination, "wb") as dst:
-            subprocess.run(self._extract_command(name), stdout=dst, check=True,
-                           timeout=600, stdin=subprocess.DEVNULL)
-        self._check_size(name, Path(destination).stat().st_size)
+    def member_size(self, name: str) -> int | None:
+        return None
+
+    def copy(self, name, destination, *, max_bytes: int | None = None) -> int:
+        if max_bytes is None:
+            with open(destination, "wb") as dst:
+                subprocess.run(self._extract_command(name), stdout=dst, check=True,
+                               timeout=600, stdin=subprocess.DEVNULL)
+            written = Path(destination).stat().st_size
+            self._check_size(name, written)
+            return written
+        declared = self.member_size(name)
+        if declared is not None and declared > max_bytes:
+            raise ArchiveSizeLimitError(
+                f"{name} expands to {declared} bytes, exceeding the {max_bytes}-byte limit"
+            )
+        written = 0
+        stalled = threading.Event()
+        finished = threading.Event()
+        last_byte = [time.monotonic()]
+        proc = subprocess.Popen(
+            self._extract_command(name),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+        )
+
+        def watchdog() -> None:
+            while not finished.wait(1):
+                if time.monotonic() - last_byte[0] > self.STALL_TIMEOUT:
+                    stalled.set()
+                    if proc.poll() is None:
+                        with contextlib.suppress(OSError):
+                            proc.kill()
+                    return
+
+        guard = threading.Thread(target=watchdog, daemon=True)
+        guard.start()
+        try:
+            with open(destination, "wb") as dst:
+                if proc.stdout is None:
+                    raise RuntimeError(f"{Path(self.tool).name} stdout unavailable")
+                while True:
+                    chunk = proc.stdout.read(65536)
+                    if not chunk:
+                        break
+                    last_byte[0] = time.monotonic()
+                    written += len(chunk)
+                    if written > max_bytes:
+                        proc.kill()
+                        raise ArchiveSizeLimitError(
+                            f"{name} exceeded the {max_bytes}-byte extraction limit"
+                        )
+                    dst.write(chunk)
+            proc.wait(timeout=self.STALL_TIMEOUT)
+        except BaseException:
+            if proc.poll() is None:
+                proc.kill()
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                proc.wait(timeout=5)
+            with contextlib.suppress(OSError):
+                Path(destination).unlink(missing_ok=True)
+            raise
+        finally:
+            finished.set()
+            guard.join()
+        if stalled.is_set():
+            with contextlib.suppress(OSError):
+                Path(destination).unlink(missing_ok=True)
+            raise TimeoutError(
+                f"{Path(self.tool).name} produced nothing for {self.STALL_TIMEOUT}s "
+                f"while extracting {name!r}"
+            )
+        if proc.returncode:
+            with contextlib.suppress(OSError):
+                Path(destination).unlink(missing_ok=True)
+            raise subprocess.CalledProcessError(proc.returncode, proc.args)
+        self._check_size(name, written)
+        return written
 
     #: Seconds `bsdtar` may go without producing a byte before `hash` gives
     #: up on the member. Not a deadline on the whole read: a 40 GB disc off a
@@ -825,6 +1032,11 @@ class _RarToolSource(_BsdtarSource):
         return [self.rar.path, "-q", "-o", "-", "-i", str(self.archive),
                 str(self._indexes[name])]
 
+    def member_size(self, name: str) -> int | None:
+        if not self._sizes and not self._indexes:
+            self.names()
+        return self._sizes.get(name)
+
     def _check_size(self, name: str, written: int) -> None:
         """Raise when the bytes written differ from the size the listing gave."""
         expected = self._sizes.get(name)
@@ -833,6 +1045,124 @@ class _RarToolSource(_BsdtarSource):
                 f"{self.path.name}: {name} came out as {written} bytes, but the "
                 f"archive lists {expected}; a volume of the set may be missing "
                 "or damaged")
+
+
+class _SplitSevenZipSource(_RarToolSource):
+    """A split 7-Zip or spanned ZIP set read with 7-Zip (`7zz`/`7z`)."""
+
+    def _type_switch(self) -> list[str]:
+        return []
+
+
+class _SplitZipSource(_Source):
+    """Concatenate `.zip.001` / `.001` split ZIP volumes into a bounded staged ZIP.
+
+    Outer split ZIP sets use their own `_MAX_MIXED_NESTED_BYTES` (32 GiB)
+    staging ceiling rather than consuming the smaller 512 MiB nested-archive
+    `StagingBudget`, so ordinary disc and PC bundles remain inspectable while
+    nested inner archives retain their stricter budget.
+    """
+
+    def __init__(self, volumes: list[Path], *, outer_max_bytes: int | None = None):
+        self.volumes = list(volumes)
+        self._tmpdir: Path | None = None
+        self._inner: _Source | None = None
+        cap = _MAX_MIXED_NESTED_BYTES if outer_max_bytes is None else outer_max_bytes
+        total = 0
+        try:
+            for vol in self.volumes:
+                size = vol.stat().st_size
+                total += size
+                if total > cap:
+                    raise ArchiveSizeLimitError("split ZIP exceeds outer staging safety limit")
+            self._tmpdir = Path(tempfile.mkdtemp(prefix="romarr-splitzip-"))
+            staged = self._tmpdir / "combined.zip"
+            with open(staged, "wb") as dst:
+                for vol in self.volumes:
+                    with open(vol, "rb") as src:
+                        shutil.copyfileobj(src, dst, length=1 << 20)
+            check_zip_central_directory(staged, max_members=MAX_OUTER_ZIP_MEMBERS)
+            self._inner = _ZipSource(staged)
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self) -> None:
+        inner, self._inner = self._inner, None
+        if inner is not None:
+            inner.close()
+        if self._tmpdir is not None and self._tmpdir.exists():
+            shutil.rmtree(self._tmpdir, ignore_errors=True)
+            self._tmpdir = None
+
+    def session(self):
+        return self._inner.session()
+
+    def names(self):
+        return self._inner.names()
+
+    def member_size(self, name):
+        return self._inner.member_size(name)
+
+    def read(self, name):
+        return self._inner.read(name)
+
+    def head(self, name, size):
+        return self._inner.head(name, size)
+
+    def copy(self, name, destination, *, max_bytes: int | None = None):
+        return self._inner.copy(name, destination, max_bytes=max_bytes)
+
+    def hash(self, name, suffix=""):
+        return self._inner.hash(name, suffix)
+
+    def hash_variants(self, name, suffix=""):
+        return self._inner.hash_variants(name, suffix)
+
+
+def _split_archive_source(
+    first: Path,
+    volumes: list[Path],
+) -> _Source:
+    """Open a split `.7z.001`, `.zip.001`, `.001`, or spanned `.zip`+`.z01` set."""
+    kind = _split_archive_kind(first)
+    if kind == "zip" and not any(re.fullmatch(r".+\.z\d{2}", v.name.lower()) for v in volumes[1:]):
+        return _SplitZipSource(volumes)
+    tool = seven_zip_path()
+    if tool is None:
+        raise MissingArchiveTool(
+            f"{first.name} is part of a split archive ({len(volumes)} volume(s)) and "
+            "7-Zip (7zz/7z) is not installed, so its volumes cannot be joined. "
+            "Install 7-Zip or use the official ROMarr container image, which ships 7zz."
+        )
+    return _SplitSevenZipSource(first, RarTool("7z", tool), volumes)
+
+
+def _companion_volumes_for(download: Path, member_paths=None) -> tuple[list[Path], str]:
+    """Discover permitted companion volumes for a single-file `.001`/RAR entry path."""
+    if member_paths is not None:
+        candidates = [Path(p) for p in member_paths if Path(p).is_file() and not Path(p).is_symlink()]
+        if download not in candidates:
+            candidates.append(download)
+    else:
+        try:
+            candidates = [
+                p for p in sorted(download.parent.iterdir())
+                if p.is_file() and not p.is_symlink()
+            ]
+        except OSError:
+            candidates = [download]
+    rar_groups, _ = rar_sets(candidates)
+    if download in rar_groups:
+        return rar_groups[download], "rar"
+    split_groups, _ = split_archive_sets(candidates)
+    if download in split_groups:
+        return split_groups[download], "split"
+    if _rar_signature(download):
+        return [download], "rar"
+    if _split_archive_kind(download):
+        return [download], "split"
+    return [download], ""
 
 
 class _PathSource(_Source):
@@ -865,6 +1195,10 @@ class _PathSource(_Source):
         """Read the start of a regular file without following a link."""
         return game_packages.read_head(self.path if self.path.is_file() else self.path / name, size)
 
+    def loose_path(self, name):
+        """The file itself: this source holds nothing but loose files."""
+        return self.path if self.path.is_file() else self.path / name
+
     def hash(self, name, suffix=""):
         """Hash the file a chunk at a time; None if it can't be opened."""
         target = self.path if self.path.is_file() else self.path / name
@@ -883,8 +1217,14 @@ class _PathSource(_Source):
         except FileNotFoundError:
             return ()
 
-    def copy(self, name, destination):
+    def copy(self, name, destination, *, max_bytes: int | None = None) -> int:
         source = self.path if self.path.is_file() else self.path / name
+        if max_bytes is not None:
+            size = source.stat().st_size
+            if size > max_bytes:
+                raise ArchiveSizeLimitError(
+                    f"{name} is {size} bytes, exceeding the {max_bytes}-byte limit"
+                )
         # The source belongs to the download client.  Copy its bytes, not its
         # permission bits: propagating a client's private 0700/0600 mode made
         # the imported library file unreadable to the shared media group.
@@ -920,10 +1260,11 @@ class _PathSource(_Source):
                         raise OSError(errno.ESTALE, "source changed while creating hardlink")
                     self.last_transfer = ("hardlink", "")
                     self.transfers[name] = self.last_transfer
-                    return
+                    return int(linked.st_size)
             self.last_transfer = ("copy", reason)
         shutil.copyfile(source, destination)
         self.transfers[name] = self.last_transfer
+        return int(Path(destination).stat().st_size)
 
 
 def _complete_nested_zip_sets(sets, read):
@@ -1034,18 +1375,22 @@ class _NestedZipSource(_Source):
         if platform.media == "digital":
             # A PC installer can span outer and inner ZIPs: setup.exe may
             # depend on .bin files in either container. Preserve one set.
-            return pick_all_rom_sets(self.names(), platform, read=self.read)
+            return pick_all_rom_sets(self.names(), platform, read=self.read, head=self.head)
         groups = {}
         for name in self.names():
             groups.setdefault(self.group_key(name), []).append(name)
         selected = [game for names in groups.values()
-                    for game in pick_all_rom_sets(names, platform, read=self.read)]
+                    for game in pick_all_rom_sets(names, platform, read=self.read, head=self.head)]
         return _complete_nested_zip_sets(selected, self.read)
 
     def read(self, name):
         """Read a small descriptor using the member's original ZIP source."""
         source, leaf = self._member_source(name)
         return source.read(leaf.member) if source else None
+
+    def head(self, name, size):
+        source, leaf = self._member_source(name)
+        return source.head(leaf.member, size) if source else None
 
     def hash(self, name, suffix=""):
         """Reuse streamed ZIP hashing; never materialize a disc image."""
@@ -1057,20 +1402,24 @@ class _NestedZipSource(_Source):
         source, leaf = self._member_source(name)
         return source.hash_variants(leaf.member, suffix) if source else ()
 
-    def copy(self, name, destination):
+    def copy(self, name, destination, *, max_bytes: int | None = None) -> int:
         """Copy one selected leaf without changing its original download."""
         source, leaf = self._member_source(name)
         if source is None:
             raise ValueError(f"nested ZIP member no longer exists: {name!r}")
-        source.copy(leaf.member, destination)
+        if max_bytes is None:
+            return source.copy(leaf.member, destination)
+        return source.copy(leaf.member, destination, max_bytes=max_bytes)
 
 
 class _DirectorySource(_PathSource):
     """Index loose files and archives, keeping ROM sets within each source."""
 
-    def __init__(self, path, member_paths: list[Path] | None = None):
+    def __init__(self, path, member_paths: list[Path] | None = None,
+                 platform: Platform | None = None):
         """Index each archive once and keep its members tied to their source."""
         super().__init__(path, member_paths)
+        self._platform = platform
         self.members = {}
         self._cleanup = ExitStack()
         self._staging_budget = StagingBudget()
@@ -1091,19 +1440,38 @@ class _DirectorySource(_PathSource):
             if not entry.resolve().is_relative_to(root):
                 raise ValueError(f"source escapes download directory: {entry}")
         volume_sets, later_volumes = rar_sets(files)
+        split_sets, split_later = split_archive_sets(files)
+        later_volumes = later_volumes | split_later
         for entry in files:
             if entry in later_volumes:
                 # Read through the set's first volume, never on its own.
                 continue
             relative = entry.relative_to(path).as_posix()
-            if entry not in volume_sets and not is_archive_name(entry.name):
+            if (entry not in volume_sets and entry not in split_sets
+                    and not is_archive_name(entry.name)):
+                if relative in self.members:
+                    raise ValueError(f"duplicate source member: {relative}")
+                self.members[relative] = (self, relative)
+                continue
+            if (self._platform is not None and self._platform.archive_is_the_rom
+                    and entry not in volume_sets and entry not in split_sets
+                    and not is_tar_name(entry.name)):
                 if relative in self.members:
                     raise ValueError(f"duplicate source member: {relative}")
                 self.members[relative] = (self, relative)
                 continue
             try:
-                archive = (_rar_source(entry, volume_sets[entry]) if entry in volume_sets
-                           else _source_for(entry, staging_budget=self._staging_budget))
+                if entry in volume_sets:
+                    archive = _maybe_wrap_mixed_nested(
+                        _rar_source(entry, volume_sets[entry]),
+                        self._platform, staging_budget=self._staging_budget)
+                elif entry in split_sets:
+                    archive = _maybe_wrap_mixed_nested(
+                        _split_archive_source(entry, split_sets[entry]),
+                        self._platform, staging_budget=self._staging_budget)
+                else:
+                    archive = _source_for(
+                        entry, self._platform, staging_budget=self._staging_budget)
                 self._cleanup.callback(archive.close)
                 for member in archive.names():
                     name = relative + "/" + member
@@ -1134,7 +1502,7 @@ class _DirectorySource(_PathSource):
             groups.setdefault(key, []).append(name)
         selected = []
         for key, names in groups.items():
-            games = pick_all_rom_sets(names, platform, read=self.read)
+            games = pick_all_rom_sets(names, platform, read=self.read, head=self.head)
             if isinstance(key, tuple) and isinstance(key[0], _NestedZipSource):
                 games = _complete_nested_zip_sets(games, self.read)
             selected.extend(games)
@@ -1155,6 +1523,17 @@ class _DirectorySource(_PathSource):
         source, member = self.members[name]
         return super().read(member) if source is self else source.read(member)
 
+    def head(self, name, size):
+        if name not in self.members:
+            return None
+        source, member = self.members[name]
+        return super().head(member, size) if source is self else source.head(member, size)
+
+    def loose_path(self, name):
+        """The file, unless the member is inside one of the archives."""
+        source, member = self.members.get(name, (None, ""))
+        return super().loose_path(member) if source is self else None
+
     def hash(self, name, suffix=""):
         """Hash through the owning source so large members can be streamed."""
         if name not in self.members:
@@ -1169,19 +1548,29 @@ class _DirectorySource(_PathSource):
         source, member = self.members[name]
         return super().hash_variants(member, suffix) if source is self else source.hash_variants(member, suffix)
 
-    def copy(self, name, destination):
+    def copy(self, name, destination, *, max_bytes: int | None = None) -> int:
         """Extract archive members and record that they cannot be hardlinked."""
         source, member = self.members[name]
         if source is self:
-            super().copy(member, destination)
-        else:
+            if max_bytes is None:
+                return super().copy(member, destination)
+            return super().copy(member, destination, max_bytes=max_bytes)
+        written = (
             source.copy(member, destination)
-            self.last_transfer = ("extracted", "archive members require extraction")
-            self.transfers[name] = self.last_transfer
+            if max_bytes is None
+            else source.copy(member, destination, max_bytes=max_bytes)
+        )
+        self.last_transfer = ("extracted", "archive members require extraction")
+        self.transfers[name] = self.last_transfer
+        return written
 
 
 class MissingArchiveTool(Exception):
     """The download is in a format no installed tool can open."""
+
+
+class ArchiveSizeLimitError(ValueError):
+    """Raised when an archive member or extraction exceeds its byte budget."""
 
 
 class UnsupportedNestedArchive(Exception):
@@ -1263,7 +1652,18 @@ class _MixedNestedArchiveSource(_Source):
                 staged_path = (self._tmpdir / safe_name).resolve()
                 if not staged_path.is_relative_to(self._tmpdir.resolve()):
                     raise UnsupportedNestedArchive(f"Unsafe nested archive path: {member}")
-                self.outer.copy(member, staged_path)
+                remaining = _MAX_MIXED_NESTED_BYTES - staged_bytes
+                if self.staging_budget is not None:
+                    budget_left = max(0, self.staging_budget.limit - self.staging_budget.used)
+                    remaining = min(remaining, budget_left)
+                if remaining <= 0:
+                    raise UnsupportedNestedArchive("Nested archives exceed temporary staging safety limit")
+                try:
+                    self.outer.copy(member, staged_path, max_bytes=remaining)
+                except ArchiveSizeLimitError as exc:
+                    raise UnsupportedNestedArchive(
+                        "Nested archives exceed temporary staging safety limit"
+                    ) from exc
                 if staged_path.is_symlink() or not staged_path.is_file():
                     raise UnsupportedNestedArchive(f"Nested archive is not a regular file: {member}")
                 size = staged_path.stat().st_size
@@ -1303,16 +1703,25 @@ class _MixedNestedArchiveSource(_Source):
             return self.outer.read(real_name)
         return self._inner_sources[key].read(real_name)
 
-    def copy(self, name: str, destination: Path) -> None:
+    def head(self, name, size):
+        self._build_index()
+        entry = self._index.get(name)
+        if entry is None:
+            return None
+        kind, key, real_name = entry
+        source = self.outer if kind == "outer" else self._inner_sources[key]
+        return source.head(real_name, size)
+
+    def copy(self, name: str, destination: Path, *, max_bytes: int | None = None) -> int:
         self._build_index()
         entry = self._index.get(name)
         if entry is None:
             raise KeyError(f"Member not found in mixed archive: {name}")
         kind, key, real_name = entry
-        if kind == "outer":
-            self.outer.copy(real_name, destination)
-        else:
-            self._inner_sources[key].copy(real_name, destination)
+        target = self.outer if kind == "outer" else self._inner_sources[key]
+        if max_bytes is None:
+            return target.copy(real_name, destination)
+        return target.copy(real_name, destination, max_bytes=max_bytes)
 
     def close(self) -> None:
         for src in list(self._inner_sources.values()):
@@ -1404,10 +1813,27 @@ def _source_for(download: Path, platform: Platform | None = None, *,
             and download.is_file() and not is_tar_name(download.name)):
         return _PathSource(download)
 
-    if (download.is_dir()
-            and (platform is None or (not platform.archive_is_the_rom
-                                      and platform.media != "digital"))):
-        return _DirectorySource(download, member_paths)
+    if download.is_dir():
+        if (platform is None or (not platform.archive_is_the_rom
+                                 and platform.media != "digital")):
+            return _DirectorySource(download, member_paths, platform=platform)
+        # Digital (PC) and archive-as-ROM (Arcade/DOS/Vita) downloads from Usenet
+        # or scene releases frequently arrive as directories of bundled/split
+        # archives (.rar/.r00/.7z.001/.zip.001 + .par2/.nfo) with no bare ROM yet.
+        dir_files = (member_paths if member_paths is not None
+                     else [p for p in download.rglob("*") if p.is_file()])
+        has_direct_rom = any(
+            any(p.name.lower().endswith(ext) for ext in platform.extensions)
+            for p in dir_files
+        )
+        if not has_direct_rom and dir_files:
+            rar_groups, _ = rar_sets(dir_files)
+            split_groups, _ = split_archive_sets(dir_files)
+            has_bundle = bool(rar_groups or split_groups) or (
+                platform.media == "digital" and any(is_archive_name(p.name) for p in dir_files)
+            )
+            if has_bundle:
+                return _DirectorySource(download, member_paths, platform=platform)
 
     if download.is_file() and is_tar_name(download.name):
         return TarSource(download)
@@ -1436,9 +1862,14 @@ def _source_for(download: Path, platform: Platform | None = None, *,
                 return _NestedZipSource(download, staging_budget=staging_budget)
         return _ZipSource(download)
     key = _rar_volume_key(download) if download.is_file() else None
-    if key and key[0][0] == "num" and key[1] == 1 and _rar_signature(download):
-        src = _rar_source(download, [download])
-        return _maybe_wrap_mixed_nested(src, platform, staging_budget=staging_budget)
+    if key and key[0][0] == "num" and key[1] == 1:
+        volumes, kind = _companion_volumes_for(download, member_paths)
+        if kind == "rar":
+            src = _rar_source(download, volumes)
+            return _maybe_wrap_mixed_nested(src, platform, staging_budget=staging_budget)
+        if kind == "split":
+            src = _split_archive_source(download, volumes)
+            return _maybe_wrap_mixed_nested(src, platform, staging_budget=staging_budget)
     if download.is_file() and suffix == ".rar" and rar_tool() is not None:
         src = _RarToolSource(download, rar_tool())
         return _maybe_wrap_mixed_nested(src, platform, staging_budget=staging_budget)
@@ -1477,7 +1908,7 @@ def _maybe_wrap_mixed_nested(
     source: _Source, platform: Platform | None, *, staging_budget: StagingBudget | None = None
 ) -> _Source:
     """Wrap an archive source in _MixedNestedArchiveSource when it contains nested archives (#382)."""
-    if platform is not None and platform.media == "digital":
+    if platform is not None and (platform.media == "digital" or platform.archive_is_the_rom):
         return source
     try:
         names = source.names()
@@ -1489,16 +1920,18 @@ def _maybe_wrap_mixed_nested(
 
 
 def open_archive(first: Path, volumes: list[Path] | None = None) -> _Source:
-    """A reader for one archive file, or for a split RAR set given its volumes.
+    """A reader for one archive file, or for a split RAR/7z/ZIP set given its volumes.
 
     One layer only: a zip is read as the zip it is, never unwrapped into the
     zips inside it, because the batch decompressor writes out what an archive
-    holds rather than choosing ROMs from it. A split RAR set goes to 7-Zip or
-    unar (`_rar_source`); a single archive is opened exactly as the importer
-    opens it (`_source_for`).
+    holds rather than choosing ROMs from it. Split sets go to 7-Zip, unar, or
+    `_SplitZipSource`; a single archive is opened exactly as the importer opens
+    it (`_source_for`).
     """
     if volumes and len(volumes) > 1:
-        return _rar_source(first, list(volumes))
+        if _rar_signature(first) or first.suffix.lower() == ".rar":
+            return _rar_source(first, list(volumes))
+        return _split_archive_source(first, list(volumes))
     if first.suffix.lower() in _STDLIB_ARCHIVES:
         check_zip_central_directory(first, max_members=MAX_OUTER_ZIP_MEMBERS)
         return _ZipSource(first)
@@ -1637,7 +2070,8 @@ def package_routes(source, sets, platform, target_dir: Path, title: str,
     """Game-folder destinations for one download's game packages, or None.
 
     Each package's role (base, update, DLC) comes from the best evidence the
-    platform has (a PS4 header, a Switch/3DS/Wii U title ID) and from its
+    platform has (a PS4 header, the title ID inside a Switch package or in a
+    Switch, 3DS or Wii U name) and from its
     name otherwise; `game_packages` then picks
     `<Title>/`, `<Title>/update/` or `<Title>/dlc/`. None keeps the flat
     destination: not a package platform, a multi-file set, more than one base,
@@ -1652,6 +2086,8 @@ def package_routes(source, sets, platform, target_dir: Path, title: str,
     for group in sets:
         header = game_packages.header_of(source, platform.slug, group.primary)
         role, family = game_packages.describe_package(group.primary, platform.slug, header)
+        inside = package_facts.of_member(source, group.primary, platform.slug)
+        role, family = inside.role or role, inside.family or family
         role = (roles or {}).get(group.primary) or role
         if role == "additional-game":
             role = game_packages.BASE   # a second game: never grouped with the first
@@ -1828,10 +2264,14 @@ def publish_staged(staged: Path, destination: Path, overwrite: bool) -> None:
                 raise OSError(error, os.strerror(error), str(destination))
 
 
+#: How the reason starts when a file is where an import would write.
+ALREADY_THERE = "already in the library"
+
+
 def _existing_destination(destination: Path) -> str:
     if destination.is_file() and destination.stat().st_size == 0:
         return "existing zero-byte destination needs inspection; refusing to overwrite"
-    return "already in the library; reconcile existing files before retrying"
+    return f"{ALREADY_THERE}; reconcile existing files before retrying"
 
 
 def import_rom(download: Path, platform: Platform, library_root: Path, *,
@@ -1951,7 +2391,11 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
     if not chosen_sets:
         return [ImportResult(
             False, None,
-            f"no {platform.name} ROM found; candidate count: {len(candidates)}.")]
+            f"no {platform.name} ROM found; candidate count: {len(candidates)}",
+            # A file whose contents are not known does not blame the release.
+            no_rom=bool(candidates) and not any(
+                _unread_name(str(name), unpacked=_came_from_archive(source, (name,)))
+                for name in candidates))]
 
     # Optional request-aware gate: deliberately NOT activated by scheduled
     # imports until app.py binds it to a durable queue/source identity. Manual
@@ -1978,6 +2422,7 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
     published_hashes = {}
     planned = []
     attached: dict[Path, Path] = {}
+    scans: dict = {}
     folder_routes = None
     if package_folders and bundle_routes is None:
         folder_routes = package_routes(
@@ -2032,12 +2477,16 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
             if chosen.preserve_paths:
                 name = (Path(chosen.root.rstrip("/\\")).name if chosen.root.strip("/\\")
                         else download.stem if download.is_file() else download.name)
+                if not name:
+                    name = download.stem if download.is_file() else download.name
             else:
-                name = (_digital_set_name(download) if platform.media == "digital"
-                        else _set_name(chosen.primary))
-            if not name and chosen.preserve_paths:
-                name = download.stem if download.is_file() else download.name
+                try:
+                    name = multi_file_set_name(chosen, download, platform, chosen_sets)
+                except ValueError as exc:
+                    return [ImportResult(False, None, str(exc))]
             destination = target_dir / name
+            if chosen.layout_root is not None and not is_real_directory_chain(target_dir, destination):
+                return [ImportResult(False, None, "unsafe layout destination")]
         else:
             destination = target_dir / _import_name(chosen.primary, verdict, rename=rename)
             if bundle_routes is not None:
@@ -2051,13 +2500,16 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
             elif folder_routes is not None:
                 # A reviewed import keeps the name the person confirmed; a DAT
                 # rename would write somewhere the review never showed.
-                name = Path(chosen.primary).name if package_roles else destination.name
+                name = (game_packages.real_name(Path(chosen.primary).name) if package_roles
+                        else destination.name)
                 destination = target_dir / folder_routes[chosen.primary] / name
                 attached[destination] = target_dir
             # Libraries without RomM game folders still attach Switch extras
             # to a game folder that already exists.
             elif switch_extras and platform.slug in ATTACH_PLATFORMS:
-                attach = switch_attach_dir(Path(chosen.primary).name, target_dir)
+                attach = switch_attach_dir(
+                    Path(chosen.primary).name, target_dir,
+                    package_facts.of_member(source, chosen.primary, platform.slug).title_id, scans)
                 if attach is not None:
                     destination = attach / destination.name
                     attached[destination] = target_dir
@@ -2205,19 +2657,21 @@ def _import_rom_from_source(source, candidates, chosen_sets, download, platform,
             with staging_dir(target_dir) as staging:
                 staged_dir = Path(staging)
                 # Digital installers must retain their internal path layout,
-                # including subdirectories with data/configuration files.
-                # Other multi-file ROMs retain their established flat layout.
+                # including subdirectories with data/configuration files, and
+                # so must console folder layouts (Xbox 360 GoD/XBLA/XEX),
+                # relative to the set's own root. Other multi-file ROMs
+                # retain their established flat layout.
                 written: dict[str, str] = {}
                 folded: dict[str, str] = {}
                 folded_dirs: set[str] = set()
                 for member in chosen.members:
-                    relative = member.replace("\\", "/")
                     if chosen.preserve_paths and chosen.root:
+                        relative = member.replace("\\", "/")
                         prefix = chosen.root.replace("\\", "/").rstrip("/") + "/"
                         if relative.casefold().startswith(prefix.casefold()):
                             relative = relative[len(prefix):]
-                    elif platform.media != "digital" and not chosen.preserve_paths:
-                        relative = Path(relative).name
+                    else:
+                        relative = _set_member_path(member, chosen, platform)
                     path = Path(relative)
                     if (not is_safe_name(relative, staged_dir)
                             or path.is_absolute() or ".." in path.parts
@@ -2311,7 +2765,7 @@ def _transfer_summary(source):
 
 def _import_name(primary: str, verdict: Match, *, rename: bool) -> str:
     """Use a verified DAT name without changing the source format or disc refs."""
-    original = Path(primary.replace(chr(92), "/")).name
+    original = game_packages.real_name(Path(primary.replace(chr(92), "/")).name)
     if not rename or verdict.status != VERIFIED or verdict.rom is None:
         return original
     canonical = str(verdict.rom.name or "")
@@ -2328,6 +2782,99 @@ def _import_name(primary: str, verdict: Match, *, rename: bool) -> str:
     # Hash normalization can equate .smc/.sfc dumps. A title change must not
     # relabel the physical format, so retain the source file extension.
     return stem + Path(original).suffix
+
+
+def _set_member_path(member: str, chosen, platform) -> str:
+    """Where `member` of a multi-file set lands inside the set's folder.
+
+    Digital installers keep their full path, folder layouts keep the path
+    below their `layout_root`, and everything else is flattened to its name.
+    """
+    normalised = member.replace("\\", "/")
+    if platform.media == "digital":
+        return normalised
+    root = chosen.layout_root
+    if root is None:
+        return Path(normalised).name
+    normalised = _layout_member_name(member)
+    _validate_layout_path(normalised)
+    root = _layout_member_name(root)
+    if not root:
+        return normalised
+    prefix = root + "/"
+    if not normalised.startswith(prefix):
+        raise ValueError(f"set member outside its layout root: {member!r}")
+    return normalised[len(prefix):]
+
+
+_PROFILE_FOLDER = re.compile(r"[0-9a-f]{16}", re.IGNORECASE)
+_TITLE_ID_FOLDER = re.compile(r"[0-9a-f]{8}", re.IGNORECASE)
+
+
+def _validate_layout_path(value: str) -> None:
+    """Require ordinary relative components before deriving a layout name.
+
+    Validate the original components, not a path already collapsed by Path.
+    Also refuse drive prefixes and Windows-trimmed dot/space aliases.
+    """
+    if any(not part or part.endswith((".", " ")) or ":" in part or "\x00" in part
+           for part in value.replace("\\", "/").split("/")):
+        raise ValueError("unsafe layout path")
+
+
+def _layout_set_name(chosen, download: Path) -> str:
+    """The folder name for a set published with its layout.
+
+    The layout root's own name when it has one (`Halo 3/default.xex` becomes
+    `Halo 3/`). Otherwise the download's, because a root at the top of the
+    download -- or an Xbox profile folder such as `Content/0000000000000000`
+    -- has nothing better than an ID or `default` to offer.
+    """
+    root = _layout_member_name(chosen.layout_root or "")
+    if root:
+        _validate_layout_path(root)
+    name = root.rsplit("/", 1)[-1]
+    if name and not _PROFILE_FOLDER.fullmatch(name):
+        return name
+    return _digital_set_name(download)
+
+
+def _layout_set_tag(chosen) -> str:
+    """What tells one layout set from a sibling with the same folder name.
+
+    The TitleID for a content package; the package's own name for a lone
+    package (two XBLA packages can share a folder); otherwise the root's
+    path, which is unique within one download.
+    """
+    parts = _layout_member_name(chosen.primary).split("/")
+    if tuple(chosen.members) == (chosen.primary,) and _XBOX360_CONTENT_ID.fullmatch(parts[-1]):
+        return parts[-1].upper()
+    if len(parts) >= 3 and _TITLE_ID_FOLDER.fullmatch(parts[-3]):
+        return parts[-3].upper()
+    return _layout_member_name(chosen.layout_root or "").replace("/", " - ") or _set_name(chosen.primary)
+
+
+def multi_file_set_name(chosen, download: Path, platform, siblings=()) -> str:
+    """The folder a multi-file set is published as, for import and preview.
+
+    One function for both, so a preview always shows the folder the import
+    will write. `siblings` are the other sets imported with this one: two
+    layout sets that would share a name (two TitleIDs at the top of one
+    download) each get their TitleID added instead of colliding.
+    """
+    if platform.media == "digital":
+        return _digital_set_name(download)
+    if chosen.layout_root is None:
+        return _set_name(chosen.primary)
+    name = _layout_set_name(chosen, download)
+    if any(other is not chosen and other.layout_root is not None
+           and _layout_set_name(other, download).casefold() == name.casefold()
+           for other in siblings):
+        name = f"{name} [{_layout_set_tag(chosen)}]"
+    _validate_layout_path(name)
+    if "/" in name or "\\" in name:
+        raise ValueError("unsafe layout folder name")
+    return name
 
 
 def _set_name(primary: str) -> str:
@@ -2373,7 +2920,12 @@ def map_remote_path(path, mappings, client_id=None):
         return _checked(Path(text), text, mapped=False)
     _, remote, local = best
     rest = text[len(remote):].lstrip("/\\")
-    return _checked(Path(local) / rest if rest else Path(local), text, mapped=True)
+    if not rest:
+        return _checked(Path(local), text, mapped=True)
+    if not remote.startswith("/") and "\\" in rest:
+        rel_parts = [p for p in rest.replace("\\", "/").split("/") if p]
+        return _checked(Path(local).joinpath(*rel_parts), text, mapped=True)
+    return _checked(Path(local) / rest, text, mapped=True)
 
 
 def mapped_download_members(download: Path, row: dict, mappings) -> list[Path] | None:

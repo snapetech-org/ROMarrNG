@@ -75,7 +75,7 @@ def smoke_stdlib():
     import ssl
     import requests
     from romarr.auth import Auth
-    hashlib.scrypt(b"test", salt=b"fixture", n=16384, r=8, p=1)
+    hashlib.scrypt(b"test", salt=os.urandom(16), n=16384, r=8, p=1)
     ssl.create_default_context()
     return "ok"
 
@@ -235,7 +235,8 @@ def plugin_handshakes():
             module = entrypoint.partition(":")[0]
             try:
                 with ImportScope(plugin.path).active():
-                    loaded = importlib.import_module(module)
+                    # This is the explicit installed-plugin self-test; ImportScope confines resolution to that plugin.
+                    loaded = importlib.import_module(module)  # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import
                     where = Path(getattr(loaded, "__file__", "") or plugin.path).resolve()
                     if not where.is_relative_to(Path(plugin.path).resolve()):
                         raise ImportError(f"{module} came from outside the plugin")

@@ -73,7 +73,7 @@ SYSTEM_PROMPT = (
     "and Playnite. Use the tools to answer with real data from their server; never invent releases, ids, "
     "plugins, or results. You can run setup_audit, system_health_report, library_doctor_scan, "
     "revision_upgrades_scan, audit_status, start_library_audit, igir_status, igir_preview, list_libraries, "
-    "list_emulators, plugin_hub_status, list_plugins, plugin_detail, manage_plugin (install/enable/disable/repair/update), "
+    "list_capabilities for built-in help; list_emulators, plugin_hub_status, list_plugins, plugin_detail, manage_plugin (install/enable/disable/repair/update), "
     "add_unofficial_catalog, run_plugin_search, list_clients_and_indexers, enable_builtin_downloads, "
     "run_task, recent_history, list_devices, system_updates, retroachievements_status, save_sync_status, "
     "switch_updates_status, netplay_invites, discover_community, search_releases, explain_release, "
@@ -225,7 +225,8 @@ def _clean(value, depth: int = 0):
         return None
     if isinstance(value, dict):
         return {str(k): _clean(v, depth + 1) for k, v in list(value.items())[:80]
-                if not any(t in str(k).lower() for t in ("path", "url", "cover", "token", "key", "password"))}
+                if (str(k) == "coverage_complete" and (isinstance(v, bool) or v is None))
+                or not any(t in str(k).lower() for t in ("path", "url", "cover", "token", "key", "password"))}
     if isinstance(value, (list, tuple)):
         return [_clean(v, depth + 1) for v in list(value)[:60]]
     if isinstance(value, str):
@@ -407,41 +408,52 @@ def _setup_audit(service, args, user):
     }
 
 
+def _inventory_plugin(p):
+    """Project local catalogue data onto fixed descriptions and typed state."""
+    from . import capabilities
+    slug = p.get("slug")
+    if not isinstance(slug, str) or not _SAFE_SLUG.fullmatch(slug):
+        return None
+    declared = p.get("capabilities")
+    kinds = sorted({c for c in declared if isinstance(c, str) and c in capabilities.CAPABILITY_LABELS}
+                   if isinstance(declared, list) else ())
+    return {
+        "slug": slug, "capabilities": kinds,
+        "capability_labels": [capabilities.CAPABILITY_LABELS[c] for c in kinds],
+        "installed": p.get("installed") is True, "enabled": p.get("enabled") is True,
+        "broken": p.get("broken") is True, "repair_available": p.get("repair_available") is True,
+        "key_required": p.get("key_required") is True,
+    }
+
+
 def _list_plugins(service, args, user):
     from . import hub
     q = (args.get("query") or "").strip().lower()
     cap = (args.get("capability") or "").strip().lower()
     filt = args.get("filter", "all")
-    cat = hub.plugins()
-    items = list(cat.get("items") or [])
-    if filt == "installed":
-        items = [p for p in items if p.get("installed")]
-    elif filt == "available":
-        items = [p for p in items if not p.get("installed")]
+    cat = hub.plugins(local_only=True)
+    items = [row for p in (cat.get("items") or []) if isinstance(p, dict)
+             if (row := _inventory_plugin(p)) is not None]
+    if filt != "all":
+        items = [p for p in items if p["installed"] == (filt == "installed")]
     if cap:
-        items = [p for p in items if cap in [str(c).lower() for c in (p.get("capabilities") or [])]]
+        items = [p for p in items if cap in p["capabilities"]]
     if q:
-        items = [p for p in items if q in " ".join(
-            str(p.get(k) or "") for k in ("slug", "name", "description", "author")
-        ).lower()]
-    limit = args.get("limit", 25)
-    return {
-        "total": len(items),
-        "error": cat.get("error"),
-        "plugins": [{
-            "slug": p.get("slug"),
-            "name": p.get("name"),
-            "description": str(p.get("description") or "")[:180],
-            "capabilities": list(p.get("capabilities") or []),
-            "origin": p.get("origin"),
-            "catalogue": p.get("catalogue"),
-            "installed": bool(p.get("installed")),
-            "enabled": bool(p.get("enabled")),
-            "broken": bool(p.get("broken")),
-            "repair_available": bool(p.get("repair_available")),
-            "key_required": bool(p.get("key_required")),
-        } for p in items[:limit]],
-    }
+        items = [p for p in items if q in " ".join([p["slug"], *p["capability_labels"]]).lower()]
+    return {"total": len(items), "catalogue_unavailable": cat.get("runtime") is False or bool(cat.get("error")),
+            "plugins": items[:args.get("limit", 25)]}
+
+
+def _list_capabilities(service, args, user):
+    """Read bundled feature summaries; never ask a plugin or discover remotely."""
+    from . import capabilities
+    ctx = capabilities.Context(settings=service.store.settings, list_items=service.store.list_items)
+    rows = capabilities.build(ctx, catalogue={"items": [], "runtime": False})
+    rows = capabilities.search(rows, (args.get("query") or "").strip())
+    return {"total": len(rows), "features": [
+        {key: row[key] for key in ("id", "name", "summary", "kind", "page")}
+        for row in rows[:args.get("limit", 20)]
+    ]}
 
 
 def _manage_plugin(service, args, user):
@@ -451,15 +463,16 @@ def _manage_plugin(service, args, user):
         raise ValueError("slug must be a valid ROM Hub plugin slug")
     action = args["action"]
     if action == "install":
-        res = hub.install(slug)
+        res = service.change_hub_plugin(hub.install, slug)
     elif action == "enable":
-        res = hub.enable(slug)
+        res = service.change_hub_plugin(hub.enable, slug)
     elif action == "disable":
-        res = hub.disable(slug)
+        res = service.change_hub_plugin(hub.disable, slug)
     elif action == "repair":
-        res = hub.repair_plugin(slug) if hasattr(hub, "repair_plugin") else {"ok": False, "error": "repair unavailable"}
+        res = (service.change_hub_plugin(hub.repair_plugin, slug) if hasattr(hub, "repair_plugin")
+               else {"ok": False, "error": "repair unavailable"})
     elif action == "update":
-        res = hub.update_plugin(slug) if hasattr(hub, "update_plugin") else hub.install(slug)
+        res = service.change_hub_plugin(getattr(hub, "update_plugin", hub.install), slug)
     else:
         raise ValueError("action must be install, enable, disable, repair, or update")
     return {"ok": bool(res.get("ok")), "slug": slug, "action": action,
@@ -467,31 +480,16 @@ def _manage_plugin(service, args, user):
 
 
 def _plugin_detail(service, args, user):
-    from . import hub
     slug = args["slug"].lower()
-    if not _SAFE_SLUG.match(slug):
+    if not _SAFE_SLUG.fullmatch(slug):
         raise ValueError("slug must be a valid ROM Hub plugin slug")
-    cat = hub.plugins()
-    for p in (cat.get("items") or []):
-        if str(p.get("slug") or "").lower() == slug:
-            return {
-                "found": True,
-                "slug": p.get("slug"),
-                "name": p.get("name"),
-                "author": p.get("author"),
-                "description": str(p.get("description") or "")[:300],
-                "capabilities": list(p.get("capabilities") or []),
-                "platforms": list(p.get("platforms") or [])[:30],
-                "origin": p.get("origin"),
-                "catalogue": p.get("catalogue"),
-                "installed": bool(p.get("installed")),
-                "enabled": bool(p.get("enabled")),
-                "broken": bool(p.get("broken")),
-                "problem": p.get("problem") or "",
-                "repair_available": bool(p.get("repair_available")),
-                "key_required": bool(p.get("key_required")),
-            }
-    return {"found": False, "slug": slug, "error": "Plugin not found in catalog"}
+    from . import hub
+    for plugin in hub.plugins(local_only=True).get("items") or []:
+        if isinstance(plugin, dict) and plugin.get("slug") == slug:
+            row = _inventory_plugin(plugin)
+            if row is not None:
+                return {"found": True, **row}
+    return {"found": False, "slug": slug}
 
 
 def _plugin_hub_status(service, args, user):
@@ -517,6 +515,7 @@ def _add_unofficial_catalog(service, args, user):
 
 
 def _library_doctor_scan(service, args, user):
+    """Function library doctor scan with parameters service, args, user."""
     from .library_doctor import scan_library_health
     max_files = args.get("max_files")
     rep = scan_library_health(Path(service.library), max_files=max_files)
@@ -527,6 +526,7 @@ def _library_doctor_scan(service, args, user):
         "max_files": rep.get("max_files"),
         "truncated": rep.get("truncated"),
         "summary": rep.get("summary"),
+        "coverage_complete": rep.get("coverage_complete"),
         "duplicate_groups": (rep.get("duplicate_groups") or [])[:15],
         "broken_cues": (rep.get("broken_cues") or [])[:15],
     }
@@ -826,11 +826,13 @@ def tools() -> list[dict]:
     out += [
         _tool("library_stats", "Library, Wanted, queue and history counts plus activity statistics.", _stats),
         _tool("setup_audit", "Audit the user's ROMarr setup: libraries, download clients, indexers, ROM Hub plugins, DATs, and actionable gaps.", _setup_audit),
+        _tool("list_capabilities", "Explain built-in ROMarr features and their pages using bundled descriptions; this does not run anything.", _list_capabilities,
+              {"query": _OPT, "limit": {"type": "integer", "minimum": 1, "maximum": 50}}),
         _tool("list_plugins", "Browse or filter all ROM Hub plugins (installed, available, or by keyword/capability).", _list_plugins,
               {"query": _OPT, "capability": _OPT,
                "filter": {"type": "string", "enum": ["all", "installed", "available"]},
                "limit": {"type": "integer", "minimum": 1, "maximum": 100}}),
-        _tool("plugin_detail", "Inspect one ROM Hub plugin's capabilities, platforms, health, and auth requirements by slug.", _plugin_detail,
+        _tool("plugin_detail", "Inspect one locally known ROM Hub plugin by slug using declared capabilities and installation state.", _plugin_detail,
               {"slug": {"type": "string", "minLength": 1, "maxLength": 64}}, ("slug",)),
         _tool("plugin_hub_status", "Inspect ROM Hub sandbox status, enabled searchable/browser plugins, FlareSolverr, Cartridge, and Discord bot status.", _plugin_hub_status),
         _tool("manage_plugin", "Install, enable, disable, repair, or update a ROM Hub plugin by slug. The user confirms in the app before this runs.", _manage_plugin,
@@ -984,11 +986,20 @@ def _history_path(service, user: str) -> Path:
     return Path(service.store.path).parent / "chat" / f"{user}.json"
 
 
+def _chat_files(service):
+    """The conversations in the database (a `FolderShelf`), or None when they are files."""
+    return getattr(service, "chat_files", None)
+
+
 def load_history(service, user: str) -> list[dict]:
-    try:
-        data = json.loads(_history_path(service, user).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
+    """The user's conversation. An unreadable file is an empty one; a database raises OSError."""
+    if (files := _chat_files(service)) is not None:
+        data = files.get(user)
+    else:
+        try:
+            data = json.loads(_history_path(service, user).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
     messages = data.get("messages") if isinstance(data, dict) else None
     return [m for m in messages if isinstance(m, dict) and m.get("role") in
             ("user", "assistant", "tool")] if isinstance(messages, list) else []
@@ -1004,6 +1015,9 @@ def _trim(messages: list[dict]) -> list[dict]:
 def save_history(service, user: str, messages: list[dict]) -> None:
     path = _history_path(service, user)
     try:
+        if (files := _chat_files(service)) is not None:
+            files.put(user, {"messages": _trim(messages)})
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".chat-", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -1019,6 +1033,9 @@ def clear_history(service, user: str, *, raise_on_error: bool = False) -> None:
         _found.pop(user, None)
         for pid in [k for k, v in _pending.items() if v["user"] == user]:
             _pending.pop(pid, None)
+    if (files := _chat_files(service)) is not None:
+        files.remove(user)
+        return
     try:
         _history_path(service, user).unlink()
     except FileNotFoundError:
@@ -1063,6 +1080,8 @@ def _parse_json_reply(text: str, names: set[str]):
 
 def _wire(messages: list[dict], json_mode: bool) -> list[dict]:
     """History in the shape sent to the model; JSON mode flattens tool turns."""
+    messages = [{k: v for k, v in message.items() if k != "turn_id"}
+                if "turn_id" in message else message for message in messages]
     if not json_mode:
         return messages
     out = []
@@ -1228,7 +1247,14 @@ def _session(service, user: str, step: Callable[[list[dict]], Iterator[dict]],
     if not lock.acquire(blocking=False):
         yield {"type": "error", "message": "A reply is already running for you; wait for it to finish."}
         return
-    messages = load_history(service, user)
+    try:
+        messages = load_history(service, user)
+    except OSError as err:
+        lock.release()
+        log.warning("could not read the chat history: %s", err)
+        yield {"type": "error", "message": "Your conversation could not be read. Try again, or clear it "
+                                           "to start a new one."}
+        return
     try:
         yield from step(messages)
         yield from _loop(service, user, cfg, messages, **loop_options)
@@ -1238,7 +1264,8 @@ def _session(service, user: str, step: Callable[[list[dict]], Iterator[dict]],
     yield {"type": "done"}
 
 
-def chat(service, identity: str, text: str, **loop_options) -> Iterator[dict]:
+def chat(service, identity: str, text: str, *, track_turn: bool = False,
+         **loop_options) -> Iterator[dict]:
     """Stream the agent's events for one user message."""
     user = user_key(identity)
     text = str(text or "").strip()
@@ -1247,8 +1274,12 @@ def chat(service, identity: str, text: str, **loop_options) -> Iterator[dict]:
 
     def step(messages):
         _cancel_pending(user, messages)
-        messages.append({"role": "user", "content": text})
-        return iter(())
+        prompt = {"role": "user", "content": text}
+        if track_turn:
+            prompt["turn_id"] = secrets.token_hex(16)
+        messages.append(prompt)
+        if track_turn:
+            yield {"type": "turn", "id": prompt["turn_id"]}
     return _session(service, user, step, **loop_options)
 
 

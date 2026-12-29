@@ -193,6 +193,11 @@ def test_hash_stream_gives_all_three_digests():
     assert out["sha256"].startswith("ba7816bf") and out["sha1"].startswith("a9993e36") and out["md5"].startswith("90015098")
 
 
+def test_release_source_reader_refuses_file_urls():
+    with pytest.raises(ReleaseError, match=r"must use HTTP\(S\)"):
+        rel_sources.open_url("file:///etc/passwd")
+
+
 class _RangeHandler(http.server.BaseHTTPRequestHandler):
     payload = b""
 

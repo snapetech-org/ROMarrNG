@@ -97,7 +97,8 @@ def _install_github_binary(tool_name: str, repo: str, asset_name: str, dest: Pat
                     if chunk:
                         handle.write(chunk)
         if not IS_WINDOWS:
-            os.chmod(tmp, 0o755)
+            # Installed CLI is executable by its owner and service group.
+            os.chmod(tmp, 0o750)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
         os.replace(tmp, dest)
     finally:
         Path(tmp).unlink(missing_ok=True)

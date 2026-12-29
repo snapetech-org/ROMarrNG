@@ -67,10 +67,17 @@ class Platform:
     directory_layout: tuple[str, str] = ()
     # Shared package extensions cannot identify the console on their own.
     requires_platform_label: bool = False
+    # The largest multi-disc release when one release carries every disc.
+    max_set_size: int = 0
 
     @property
     def is_disc(self) -> bool:
         return self.media == DISC
+
+    @property
+    def max_release_size(self) -> int:
+        """The largest plausible release of one game, all its discs together."""
+        return max(self.max_size, self.max_set_size)
 
 
 MB = 1024 * 1024
@@ -299,10 +306,13 @@ PLATFORMS: tuple[Platform, ...] = (
     # half of the same console -- 3,406 titles that run on the same hardware
     # and have no folder of their own in RomM. It is claimed here rather than
     # left unresolvable, because the alternative routes it nowhere at all.
+    #
+    # Two-disc games are common (Battlefield 4, 16.8GB), and the longest ones
+    # shipped on four XGD3 discs of 8.7GB each.
     Platform("xbox360", "Xbox 360", (".iso", ".zip", ".7z"),
-             ("xbox360", "x360", "microsoft xbox 360", "xbox 360 digital",
+             ("xbox360", "x360", "xbx360", "microsoft xbox 360", "xbox 360 digital",
               "xbla", "xbox live arcade", "games on demand"),
-             max_size=12 * GB, media=DISC,
+             max_size=12 * GB, max_set_size=36 * GB, media=DISC,
              native_markers=("x360", "xbla")),
     Platform("xboxone", "Xbox One", (".xvc",),
              ("microsoft xbox one", "xbox one", "xboxone", "xb1"),
@@ -343,7 +353,7 @@ PLATFORMS: tuple[Platform, ...] = (
              max_size=2 * GB, media=DISC),
     Platform("amiga-cd32", "Amiga CD32",
              (".chd", ".cue", ".bin", ".iso"),
-             ("cd32", "amiga cd32"), max_size=2 * GB, media=DISC),
+             ("cd32", "amiga cd32", "amigacd32"), max_size=2 * GB, media=DISC),
     Platform("neo-geo-cd", "Neo Geo CD",
              (".chd", ".cue", ".bin", ".iso"),
              ("neogeo cd", "neo geo cd"), max_size=2 * GB, media=DISC),
@@ -436,7 +446,7 @@ PLATFORMS: tuple[Platform, ...] = (
     # `.m3u` is declared where the library actually uses it (99 of the Sharp
     # X68000 entries).
     Platform("c64", "Commodore 64",
-             (".d64", ".t64", ".d81", ".tap", ".prg", ".crt", ".zip"),
+             (".d64", ".t64", ".d81", ".tap", ".prg", ".crt", ".nib", ".g64", ".zip"),
              # The last of these is RomM's display name for the 688-row C64
              # folder. It resolved to nothing at all before, because no alias
              # here spells the machine the way the catalogue does.
@@ -454,7 +464,8 @@ PLATFORMS: tuple[Platform, ...] = (
              ("commodore pet", "cbm pet"), max_size=16 * MB, media=COMPUTER),
     Platform("amiga", "Commodore Amiga",
              (".adf", ".hdf", ".ipf", ".lha", ".zip"),
-             ("commodore amiga",), max_size=512 * MB, media=COMPUTER),
+             ("commodore amiga", "amiga500", "amiga600", "amiga1200", "amiga4000"),
+             max_size=512 * MB, media=COMPUTER),
     Platform("acpc", "Amstrad CPC", (".dsk", ".sna", ".cdt", ".zip"),
              ("amstrad cpc", "cpc"), max_size=32 * MB, media=COMPUTER),
     Platform("zxs", "Sinclair ZX Spectrum",
@@ -549,7 +560,7 @@ PLATFORMS: tuple[Platform, ...] = (
     # it together instead of cherry-picking a setup.exe.
     Platform("win", "PC (Windows)", (".exe", ".msi", ".iso"),
              ("pc", "windows", "microsoft windows", "pc (windows)",
-              "pc windows"),
+              "pc windows", "pc (microsoft windows)"),
              max_size=250 * GB, media="digital",
              native_markers=("pc", "windows", "repack", "steam", "gog",
                              "codex", "tenoke", "rune", "empress", "skidrow",

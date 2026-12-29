@@ -72,9 +72,13 @@ MAX_BENCODE_DEPTH = 64
 class IndexerBackoff(requests.RequestException):
     """A shared indexer asked this client to pause further requests."""
 
-    def __init__(self, retry_after: int):
+    def __init__(self, retry_after: int, *, asked: bool = True, sent: bool = True):
         """Expose a safe retry delay without retaining credential-bearing URLs."""
         self.retry_after = retry_after
+        #: Whether the indexer's own Retry-After set the wait, not ROMarr's fallback.
+        self.asked = asked
+        #: Whether the request reached the indexer; False when the cooldown held it back.
+        self.sent = sent
         super().__init__(f"indexer rate limited; retry in {retry_after} seconds")
 
 
@@ -100,8 +104,8 @@ class _IndexerRequests:
         self._generation = 0
 
     @staticmethod
-    def _delay(response, failures: int) -> float:
-        """Read Retry-After without trusting unbounded or malformed headers."""
+    def _asked_delay(response) -> float | None:
+        """The response's own Retry-After in seconds, or None when it has no usable one."""
         header = str((getattr(response, "headers", {}) or {}).get("Retry-After", ""))
         if len(header) <= 128:
             try:
@@ -112,6 +116,14 @@ class _IndexerRequests:
                     return min(float(delay), 86400.0)
             except (ValueError, TypeError, OverflowError, AttributeError):
                 pass
+        return None
+
+    @classmethod
+    def _delay(cls, response, failures: int) -> float:
+        """Read Retry-After without trusting unbounded or malformed headers."""
+        asked = cls._asked_delay(response)
+        if asked is not None:
+            return asked
         return float(min(30 * (2 ** min(failures - 1, 5)), 900))
 
     def get(self, session, url: str, **kwargs):
@@ -119,7 +131,7 @@ class _IndexerRequests:
         with self._lock:
             remaining = self._until - time.monotonic()
             if remaining > 0:
-                raise IndexerBackoff(max(1, math.ceil(remaining)))
+                raise IndexerBackoff(max(1, math.ceil(remaining)), sent=False)
             generation = self._generation
         response = session.get(url, **kwargs)
         if getattr(response, "status_code", None) == 429:
@@ -129,8 +141,9 @@ class _IndexerRequests:
                 delay = self._delay(response, self._failures)
                 self._until = max(self._until, time.monotonic() + delay)
                 remaining = max(1, math.ceil(self._until - time.monotonic()))
+            asked = self._asked_delay(response) is not None
             _close_response(response)
-            raise IndexerBackoff(remaining)
+            raise IndexerBackoff(remaining, asked=asked)
         with self._lock:
             # An older successful request cannot undo a newer rate-limit signal.
             if generation == self._generation and getattr(response, "ok", False):
@@ -138,8 +151,56 @@ class _IndexerRequests:
         return response
 
 
+class IndexerRefused(requests.RequestException):
+    """An indexer answered a search with a Newznab error document.
+
+    Newznab reports a used up API limit (500), a download limit (501) or a
+    bad key (100-199) this way, often with HTTP 200, and an empty-looking
+    answer is not an empty search. ``retry_after`` is the response's
+    Retry-After in seconds, or None.
+    """
+
+    def __init__(self, code: int, retry_after: float | None = None):
+        """Keep the Newznab code and Retry-After, never the request URL."""
+        self.code = code
+        self.retry_after = retry_after
+        super().__init__(f"the indexer refused the search (newznab error {code})")
+
+
+def _raise_for_newznab_error(response) -> None:
+    """Raise IndexerRefused when a search body is a Newznab ``<error>`` document."""
+    import xml.etree.ElementTree as ET
+
+    from .downloaders import retry_after_seconds
+
+    try:
+        root = ET.fromstring(response.text)
+    except ET.ParseError:
+        return
+    if root.tag.rsplit("}", 1)[-1].lower() != "error":
+        return
+    try:
+        code = int(root.get("code") or 0)
+    except ValueError:
+        code = 0
+    raise IndexerRefused(code, retry_after_seconds(response))
+
+
 class ProwlarrDownloadError(ValueError):
-    """A Prowlarr torrent could not be fetched safely."""
+    """A Prowlarr torrent could not be fetched safely.
+
+    ``status`` is the HTTP error Prowlarr answered with, when that was the
+    reason, and ``retry_after`` its Retry-After in seconds: Prowlarr passes
+    on an indexer's refusal, and answers 429 itself while it has the indexer
+    disabled.
+    """
+
+    def __init__(self, message: str, *, status: int | None = None,
+                 retry_after: float | None = None):
+        """Keep the reason, and the HTTP answer when there was one."""
+        super().__init__(message)
+        self.status = status
+        self.retry_after = retry_after
 
 
 def _close_response(response) -> None:
@@ -360,16 +421,48 @@ def parse_prowlarr_indexer_ids(raw) -> tuple[int, ...]:
     return tuple(ids)
 
 
+def parse_prowlarr_search_other(raw) -> bool:
+    """Parse Prowlarr's optional search_other flag (defaults to True when omitted)."""
+    if raw is None or raw == "":
+        return True
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, int) and raw in (0, 1):
+        return bool(raw)
+    if isinstance(raw, str):
+        low = raw.strip().lower()
+        if low in ("true", "1", "yes", "on"):
+            return True
+        if low in ("false", "0", "no", "off"):
+            return False
+    raise ValueError("search_other must be a boolean")
+
+
 @dataclass(frozen=True)
 class ProwlarrConfig:
     base_url: str
     api_key: str
     timeout: int = 60
     indexer_ids: tuple[int, ...] = ()
+    search_other: bool = True
 
 
 class Prowlarr:
     """Minimal Prowlarr client: search, and grab server-side."""
+
+    #: The IndexerStatus (romarr.indexer_status) whose backed-off indexers a
+    #: search leaves out, set by ROMarr. None asks every configured indexer.
+    indexer_status = None
+
+    #: Seconds the list of Prowlarr's indexers is reused while one is left out
+    #: of a search limited to configured indexer ids (names rarely change).
+    CATALOG_TTL = 300
+    #: The same for a search of all of Prowlarr's indexers, which the list
+    #: replaces while one is left out: short, so an indexer added or enabled
+    #: in Prowlarr is searched within seconds.
+    CATALOG_TTL_ALL = 10
+    #: Seconds before a failed read of that list is tried again.
+    CATALOG_RETRY = 60
 
     def __init__(self, config: ProwlarrConfig, session: requests.Session | None = None):
         """Initialize Prowlarr client with optional shared HTTP session."""
@@ -379,6 +472,12 @@ class Prowlarr:
         self._requests = _IndexerRequests()
         self._privacy: dict[int, bool] | None = None
         self._privacy_lock = Lock()
+        # Shared, not copied, by the per-search copies ROMarr makes.
+        self._catalog: dict = {"at": None, "rows": None}
+        self._catalog_lock = Lock()
+        #: Indexers the last search on this copy left out, name -> seconds of
+        #: backoff left. ROMarr reports these, not every indexer backing off.
+        self.left_out: dict[str, float] = {}
 
     def _url(self, path: str, **params) -> str:
         base = self._config.base_url.rstrip("/")
@@ -424,6 +523,7 @@ class Prowlarr:
         what it finds is only kept by the scorer when the title proves it is
         a ROM (selection.other_has_rom_evidence).
         """
+        self.left_out = {}
         if not self._config.base_url:
             return []
         # One after the other, deliberately. Run concurrently (tried in #259)
@@ -432,19 +532,88 @@ class Prowlarr:
         # timeout and its results were lost, for little time saved (82s
         # against 93s on a 54-indexer install). In sequence each takes ~30s.
         rows = self._search_rows(term, SEARCH_CATEGORIES, limit)
-        try:
-            other = self._search_rows(term, OTHER_SEARCH_CATEGORIES, limit)
-        except Exception as err:  # noqa: BLE001 - best effort; never costs the game results
-            log.warning("prowlarr Other-category search failed: %s", err.__class__.__name__)
-            other = []
+        other: list[dict] = []
+        if self._config.search_other:
+            try:
+                other = self._search_rows(term, OTHER_SEARCH_CATEGORIES, limit)
+            except Exception as err:  # noqa: BLE001 - best effort; never costs the game results
+                log.warning("prowlarr Other-category search failed: %s", err.__class__.__name__)
+                other = []
         seen = {str(r.get("guid") or r.get("downloadUrl") or r.get("title")) for r in rows}
         rows += [r for r in other
                  if str(r.get("guid") or r.get("downloadUrl") or r.get("title")) not in seen]
         privacy = self._private_ids()
         return [self._to_release(row, privacy) for row in rows]
 
+    def _indexer_catalog(self, max_age: float | None = None) -> list[tuple[int, str, bool]] | None:
+        """Prowlarr's indexers as (id, name, enabled), or None when it cannot say.
+
+        A list older than ``max_age`` seconds (CATALOG_TTL by default) is read
+        again; a failed read is not retried for CATALOG_RETRY seconds.
+        """
+        with self._catalog_lock:
+            at = self._catalog["at"]
+            age = None if at is None else time.monotonic() - at
+            if age is not None and self._catalog["rows"] is None and age < self.CATALOG_TTL:
+                return None
+            if age is not None and age < (self.CATALOG_TTL if max_age is None else max_age):
+                return self._catalog["rows"]
+            try:
+                response = self._requests.get(
+                    self._session, f"{self._config.base_url.rstrip('/')}/api/v1/indexer",
+                    headers={"X-Api-Key": self._config.api_key},
+                    timeout=self._config.timeout)
+                response.raise_for_status()
+                rows = [(int(row["id"]), str(row.get("name") or ""), bool(row.get("enable", True)))
+                        for row in response.json()
+                        if isinstance(row, dict) and row.get("id") is not None]
+            except (requests.RequestException, ValueError, TypeError) as err:
+                log.warning("could not list prowlarr's indexers: %s", err.__class__.__name__)
+                # Not asked again for a minute: every search would otherwise
+                # wait on it again, one behind another.
+                self._catalog.update(at=time.monotonic() - self.CATALOG_TTL + self.CATALOG_RETRY,
+                                     rows=None)
+                return None
+            self._catalog.update(at=time.monotonic(), rows=rows)
+            return rows
+
+    def _search_indexer_ids(self) -> list[int] | None:
+        """The indexerIds to search: None for all, [] when every one is backing off.
+
+        An indexer backing off (romarr.indexer_status) is left out, as Sonarr
+        leaves a blocked indexer out of its searches. Prowlarr does not know:
+        it redirects usenet downloads, so it never sees the indexer refuse a
+        grab. With nothing backing off, or no list of indexers to work from,
+        the search is the one it always was.
+        """
+        configured = list(self._config.indexer_ids) or None
+        status = self.indexer_status
+        blocked = status.blocked() if status is not None else {}
+        if not blocked:
+            return configured
+        # With no ids configured the list stands in for Prowlarr's own "all",
+        # so it must be current: a stale one would miss a new indexer.
+        catalog = self._indexer_catalog(None if configured is not None else self.CATALOG_TTL_ALL)
+        if catalog is None:
+            return configured
+        waits = {status.key(name): waiting for name, waiting in blocked.items()}
+        names = {indexer_id: name for indexer_id, name, _ in catalog}
+        candidates = (configured if configured is not None
+                      else [indexer_id for indexer_id, _, enabled in catalog if enabled])
+        allowed = [indexer_id for indexer_id in candidates
+                   if status.key(names.get(indexer_id, "")) not in waits]
+        if len(allowed) == len(candidates):
+            return configured
+        # Both of a search's queries add to what it left out (search resets it).
+        self.left_out = {**self.left_out,
+                         **{names[indexer_id]: waits[status.key(names[indexer_id])]
+                            for indexer_id in candidates if indexer_id not in allowed}}
+        return allowed
+
     def _search_rows(self, term: str, categories, limit: int) -> list[dict]:
-        indexer_ids = list(self._config.indexer_ids) if self._config.indexer_ids else None
+        indexer_ids = self._search_indexer_ids()
+        if indexer_ids == []:
+            return []
         url = self._url("search", query=term, categories=list(categories),
                         indexerIds=indexer_ids, type="search", limit=limit)
         response = self._requests.get(self._session,
@@ -560,9 +729,12 @@ class Prowlarr:
                 current = urljoin(current, location)
                 continue
             if not response.ok:
+                from .downloaders import retry_after_seconds
+
                 _close_response(response)
                 raise ProwlarrDownloadError(
-                    f"Prowlarr torrent request failed with HTTP {response.status_code}")
+                    f"Prowlarr torrent request failed with HTTP {response.status_code}",
+                    status=response.status_code, retry_after=retry_after_seconds(response))
             length = (getattr(response, "headers", {}) or {}).get("Content-Length")
             if length:
                 try:
@@ -656,17 +828,24 @@ class Prowlarr:
         response = self._requests.get(self._session, url, headers={"X-Api-Key": self._config.api_key},
                                      timeout=self._config.timeout)
         response.raise_for_status()
+        configured = set(self._config.indexer_ids)
         out = []
         for row in response.json():
             if not isinstance(row, dict):
                 continue
             cats = [c.get("name", "") for c in (row.get("capabilities") or {})
                     .get("categories", []) if isinstance(c, dict)]
+            enabled = bool(row.get("enable", False))
             out.append({
                 "id": row.get("id"),
                 "name": row.get("name", ""),
                 "protocol": row.get("protocol", ""),
-                "enable": bool(row.get("enable", False)),
+                "enable": enabled,
+                # Whether ROMarr's searches reach it. Prowlarr searches its
+                # enabled indexers, narrowed to the indexerIds ROMarr sends
+                # when the entry names some (ReleaseSearchService.Dispatch),
+                # so "enable" alone reads as every indexer being searched.
+                "searched": enabled and (not configured or row.get("id") in configured),
                 # Shown because it explains ranking: a private tracker's
                 # low-seeder results are kept where a public one's are not.
                 "privacy": row.get("privacy", ""),
@@ -845,17 +1024,22 @@ class Torznab:
     def name(self) -> str:
         return self._config.name
 
-    def _get(self, **params) -> str:
+    def _response(self, **params):
         base = self._config.base_url.rstrip("/")
         query = urlencode({**params, "apikey": self._config.api_key}, doseq=True)
         response = self._requests.get(self._session, f"{base}?{query}", timeout=self._config.timeout)
         response.raise_for_status()
-        return response.text
+        return response
+
+    def _get(self, **params) -> str:
+        return self._response(**params).text
 
     def search(self, term: str, *, limit: int = 100) -> list[Release]:
-        body = self._get(t="search", q=term, limit=limit,
-                         cat=",".join(str(c) for c in self._config.categories))
-        return self.parse(body)
+        """Search the indexer; a Newznab error document raises IndexerRefused."""
+        response = self._response(t="search", q=term, limit=limit,
+                                  cat=",".join(str(c) for c in self._config.categories))
+        _raise_for_newznab_error(response)
+        return self.parse(response.text)
 
     def caps(self) -> bool:
         """Whether the indexer answers a capabilities query.
@@ -1304,6 +1488,14 @@ INDEXER_TYPES = {
                 default="",
                 help="Comma-separated Prowlarr indexer IDs to search (e.g. 3, 7). "
                      "Leave empty to search all Prowlarr indexers. Click Test to list available IDs.",
+            ),
+            INDEXER_FIELD(
+                "search_other",
+                'Include "Other" category',
+                "bool",
+                True,
+                help='Also query Prowlarr Other/PC categories (8000, 4000) for untagged ROMs. '
+                     'Turn off to roughly double Prowlarr search speed when your trackers categorize games cleanly.',
             ),
         ],
     },

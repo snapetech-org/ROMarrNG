@@ -407,6 +407,16 @@ a:hover{text-decoration:underline;text-underline-offset:2px}
 .btn:disabled{opacity:.55;cursor:default;filter:none;transform:none}
 .btn.ghost{background:var(--surface);color:var(--fg);
   border:1px solid var(--line);box-shadow:var(--edge)}
+/* A clicked button that is waiting on ROMarr while the page says nothing
+   itself (see answerClicks): a small ring in the button's own padding, so the
+   label neither moves nor is covered. */
+button[data-pending],[role=button][data-pending]{cursor:progress}
+:where(button,[role=button])[data-pending]::after{content:'';position:absolute;
+  inset-inline-end:4px;top:calc(50% - 4.5px);width:9px;height:9px;box-sizing:border-box;
+  border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;
+  animation:update-check-spin .8s linear infinite}
+/* No specificity: a button that is already positioned stays where it is. */
+:where(button[data-pending],[role=button][data-pending]){position:relative}
 .btn.ghost:hover:where(:not(:disabled)){background:var(--surface-2);border-color:var(--accent-line);
   filter:none}
 .btn.ghost.accent-label{color:var(--accent-text);font-weight:700}
@@ -916,12 +926,139 @@ html:not(.sidebar-ready):has(#fallback-accent-5:checked){--accent:#7bd88f;}
   #page .stats-advanced>h3{padding:12px 14px}
 }
 
+/* System → Health */
+
+#page .health-feedback{display:flex;align-items:baseline;gap:6px;min-width:0;overflow-wrap:anywhere;font-size:13px}
+#page .health-feedback>.update-check-icon{align-self:center;flex:none}
+#page .health-feedback[data-state="current"]{color:var(--ok)}
+#page .health-feedback[data-state="warning"]{color:var(--warn)}
+#page .health-feedback[data-state="failed"],#page .health-feedback[data-state="failed"]>.update-check-icon{color:var(--bad)}
+#page .health-feedback[data-state="info"]{color:var(--dim)}
+#health-summary>.health-feedback{font-size:14px;font-weight:650}
+#page #health-summary>.health-feedback>.update-check-icon{align-self:flex-start;margin-top:4px}
+#health-summary{container:health-summary / inline-size}
+#page #health-summary>.health-report-meta,#page #health-report-feedback{margin-inline-start:20px}
+#page #health-report-feedback:empty{display:none}
+#page #health-report-feedback:not(:empty){margin-top:8px}
+@container health-summary (max-width:19rem){
+  #page #health-summary>.health-report-meta{flex-direction:column}
+}
+#page .health-technical{min-width:0;overflow-wrap:anywhere;margin:8px 0 0}
+#page .health-technical>summary{cursor:pointer;color:var(--fg-2);font-size:13px}
+#page .health-technical>summary::before{margin-right:6px}
+#page .health-technical>p.help{max-width:none;margin:6px 0 0}
+#page .health-finding-footer{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin-top:12px}
+#page .health-finding-footer>.health-technical{flex:1 1 180px;margin:0}
+#page .health-finding-footer>.health-actions{flex:1 1 130px;justify-content:flex-end}
+#page .health-finding-footer>.health-actions.health-actions-multiple{flex:1 1 100%;flex-direction:row;justify-content:flex-end;align-items:center;min-width:0}
+#page .health-actions-multiple>.btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#page .health-actions-multiple:has(>.btn:nth-child(2):last-child){flex-wrap:nowrap}
+#page .health-finding-footer:has(>.health-actions-multiple)>.health-technical{flex:1 1 100%}
+#page .health-finding-footer>.fix-result{flex-basis:100%;min-width:0;text-align:left}
+#page .health-finding-footer>.fix-result:empty{display:none}
+#page .health-finding-footer .health-actions:empty{display:none}
+/* All repairs stay below the guidance. A paired disclosure and button occupy
+   their own grid row; the controlled diagnostic appears in a separate row. */
+#page .health-finding-footer>.health-actions>.btn{max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+#page .health-finding-footer.health-finding-paired{display:grid;grid-template-columns:minmax(0,1fr) fit-content(55%);align-items:center;gap:0 12px}
+#page .health-finding-paired>.health-technical{grid-column:1;grid-row:1;min-width:0}
+#page .health-finding-paired>.health-actions{grid-column:2;grid-row:1;justify-self:end;min-width:0;max-inline-size:100%}
+#page .health-finding-paired>.health-technical-content{grid-column:1/-1;grid-row:2;display:none;margin:0;max-width:none;min-width:0;overflow-wrap:anywhere}
+#page .health-finding-paired:has(>.health-technical[open])>.health-technical-content{display:block}
+#page .health-finding-paired>.fix-result{grid-column:1/-1;grid-row:3;margin-top:8px}
+#page .health-advanced .help.warn{color:var(--warn)}
+#page .health-feedback+.health-technical{margin-top:6px}
+#page .health-feedback-hint{margin:2px 0 0;max-width:none}
+#page .health-finding h3{align-items:center;flex-wrap:nowrap;gap:9px;margin-bottom:4px}
+#page .health-finding-title{min-width:0;overflow-wrap:anywhere}
+#page .health-finding-status{display:flex;align-items:center;gap:6px;font-size:13px;min-width:0;overflow-wrap:anywhere;margin-bottom:4px}
+#page .health-finding-status[data-state="error"],#page .health-finding-status[data-state="error"]>.update-check-icon{color:var(--bad)}
+#page .health-finding-status[data-state="warning"]{color:var(--warn)}
+#page .health-finding-status[data-state="info"]{color:var(--dim)}
+#page .health-finding-status:last-child{margin-bottom:0}
+#page .health-finding>.health-affected{margin:0 0 4px;overflow-wrap:anywhere}
+#page .health-support-row>.fix-result:not(:empty){margin-top:0}
+.health-overview,.health-finding,.health-advanced{overflow-wrap:anywhere}
+.health-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#page .health-scan-head{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px;margin-bottom:8px}
+#page .health-scan-head>h3{margin:0;min-width:0}
+#page .health-scan-head>.btn{min-inline-size:72px;white-space:nowrap}
+#page .health-support-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px}
+.health-support-label{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.health-support-label>span{font-size:12px;color:var(--fg-2)}
+#page .health-support-row>.btn{min-inline-size:108px;white-space:nowrap;text-align:center}
+#page .health-support-row>.fix-result,#page .health-support-row>.health-result{grid-column:1/-1;margin:0}
+#page .health-support-row>.fix-result:empty,#page .health-support-row>.health-result:empty{display:none}
+#page .health-support-row+.health-support-row{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+#page .health-support-detail{margin-top:12px}
+#page .health-support-detail>summary{cursor:pointer;overflow-wrap:anywhere}
+#page .health-support-detail>summary::before{margin-right:6px}
+#page .health-support-detail[open]>p.help{margin:6px 0 0}
+.health-finding h3{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 8px;margin:0 0 6px}
+.health-finding p{margin:0 0 8px}
+.health-finding p:last-child{margin-bottom:0}
+.health-finding+.health-finding,#health-findings>.health-finding-group+:is(.health-finding,.health-finding-group),#health-findings>.health-finding+.health-finding-group{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+#health-findings>.health-finding-group>.health-finding+.health-finding{border-top:1px solid var(--line-soft);padding-top:5px;margin-top:5px}
+.health-finding code,.health-advanced code{white-space:pre-wrap}
+.health-result:not(:empty){margin-top:8px}
+.health-result:empty,.health-actions>.fix-result:empty{display:none}
+.health-report-meta{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--fg-2);font-size:.8125rem}
+#page .health-scanned-meta{justify-content:flex-end;text-align:right;margin-top:4px}
+#page #health-recheck[hidden]{display:inline-flex!important;visibility:hidden}
+.health-advanced details{margin-top:8px}
+#page .doctor-summary,#page .doctor-issues{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+#page .doctor-issues{grid-template-columns:repeat(3,minmax(0,1fr))}
+#page .doctor-summary>div,#page .doctor-issues>div{border:0;padding:8px 10px}
+#page .doctor-summary>div+div,#page .doctor-issues>div+div{border-left:1px solid var(--line)}
+#page .doctor-compression{margin:12px 0}
+.doctor-compression-row{display:grid;grid-template-columns:minmax(0,1fr) fit-content(53%);align-items:center;gap:12px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.doctor-compression-value{display:grid;gap:3px;min-width:0}
+.doctor-compression-value>b{font-size:24px;line-height:1.2;color:var(--fg);font-variant-numeric:tabular-nums}
+.doctor-compression-value>span{font-size:12px;color:var(--fg-2)}
+.doctor-compression-row>.btn{justify-self:end;min-width:0;max-width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere}
+#page #doctor-out details.doctor-compression>summary{cursor:pointer;list-style:none;margin:0;padding:12px;border:1px solid var(--line)}
+#page #doctor-out details.doctor-compression>summary::before{content:none;display:none}
+#page .doctor-compression-hide{display:none}
+#page details.doctor-compression[open] .doctor-compression-show{display:none}
+#page details.doctor-compression[open] .doctor-compression-hide{display:inline}
+#page details.doctor-compression[open] .doctor-compression-row>.btn{background:var(--surface-2);border-color:var(--accent-line);color:var(--accent-text)}
+#page .doctor-eligible{margin-top:12px}
+#page .doctor-eligible-title{font-weight:600;padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid var(--line-soft)}
+#page .doctor-eligible .doctor-open-conversion{display:block;text-align:right;margin-top:8px}
+#doctor-out details>summary::before{margin-right:6px}
+#page #doctor-out .health-detail-list{list-style:none;padding:0;margin:4px 0 0}
+#page #doctor-out .health-detail-list>li{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px 12px;padding:8px 0;margin:0;min-width:0}
+#page #doctor-out .health-detail-list>li+li{border-top:1px solid var(--line)}
+.health-detail-info{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.health-detail-info>span{font-size:12px;color:var(--fg-2)}
+.health-detail-value{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#page .doctor-detail{margin-top:12px}
+#page .doctor-detail>summary{cursor:pointer;overflow-wrap:anywhere}
+#page :is(.health-overview,.health-finding,.health-advanced) details:where(:not(.doctor-compression))[open]>summary{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line-soft)}
+#page :is(.health-overview,.health-finding,.health-advanced) :is(.health-technical,.health-coverage-errors)[open]>summary{margin-bottom:0;padding-bottom:0;border-bottom:0}
+.health-result ul{padding-inline-start:18px}
+.health-result li+li{margin-top:4px}
+#page .revision-summary{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+#page .revision-summary>div{border:0;padding:8px 10px}
+#page .revision-summary>div+div{border-left:1px solid var(--line)}
+#page #upgrades-out .health-revision-list{list-style:none;padding:0;margin:8px 0 0}
+#page .health-revision-list>li{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 0;margin:0;min-width:0}
+#page .health-revision-list>li+li{border-top:1px solid var(--line)}
+.health-revision-game{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.health-revision-game>span{font-size:12px;color:var(--fg-2)}
+.health-revision-transition{display:inline-flex;flex:none;align-items:center;gap:6px;white-space:nowrap;vertical-align:middle}
+@media(max-width:480px){#page .health-revision-list>li{align-items:flex-start;flex-direction:column;gap:6px}}
+@media(max-width:480px){#page .doctor-issues>div{padding-inline:6px}}
+@media(max-width:480px) and (orientation:portrait){
+  .health-finding+.health-finding,#health-findings>.health-finding-group+:is(.health-finding,.health-finding-group),#health-findings>.health-finding+.health-finding-group{padding-top:10px;margin-top:10px}
+}
+
 /* System → Update */
 .update-overview{container-type:inline-size}
 :is(.update-head,.status-connections-head){display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;align-items:center;column-gap:8px}
-:is(#up-advanced-toggle,#status-advanced-toggle){grid-area:1/3}
-:is(#up-advanced-toggle,#status-advanced-toggle){inline-size:8.5rem;white-space:nowrap;padding-inline:10px}
-:is(#up-advanced-toggle,#status-advanced-toggle)[aria-expanded=true]{background:var(--surface-2);border-color:var(--accent-line);color:var(--accent-text)}
+:is(#up-advanced-toggle,#status-advanced-toggle,#health-advanced-toggle){grid-area:1/3}
+:is(#up-advanced-toggle,#status-advanced-toggle,#health-advanced-toggle){inline-size:8.5rem;white-space:nowrap;padding-inline:10px}
+:is(#up-advanced-toggle,#status-advanced-toggle,#health-advanced-toggle)[aria-expanded=true]{background:var(--surface-2);border-color:var(--accent-line);color:var(--accent-text)}
 #up-check-indicator{display:flex;align-items:center;justify-content:center;width:1em}
 #up-check-indicator .update-check-icon[data-state="warning"]{color:var(--bad)}
 #up-msg p{margin:0;overflow-wrap:anywhere}
@@ -998,13 +1135,13 @@ html:not(.sidebar-ready):has(#fallback-accent-5:checked){--accent:#7bd88f;}
   .update-head>.update-heading-group,.status-connections-head>h2{grid-column:1/-1}
   .update-head>.update-check-row,
   .update-head:has(#up-apply:not(:disabled),#update-heading[data-installing]) #up-update-actions{grid-area:2/2}
-  :is(#up-advanced-toggle,#status-advanced-toggle){grid-area:2/3}
+  :is(#up-advanced-toggle,#status-advanced-toggle,#health-advanced-toggle){grid-area:2/3}
 }
 @container (max-width:18rem){
   .update-head{grid-template-columns:minmax(0,1fr)}
   .update-head>.update-check-row,
   .update-head:has(#up-apply:not(:disabled),#update-heading[data-installing]) #up-update-actions{grid-area:2/1;justify-content:flex-end}
-  #up-advanced-toggle{grid-area:3/1;justify-self:end}
+  :is(#up-advanced-toggle,#health-advanced-toggle){grid-area:3/1;justify-self:end}
 }
 #up-update-actions:empty{display:none}
 #up-plugin-msg{position:relative}
@@ -1086,6 +1223,28 @@ html:not(.sidebar-ready):has(#fallback-accent-5:checked){--accent:#7bd88f;}
 .status-webhook-form>div:first-child{flex:0 1 27rem;min-width:0;width:100%}
 .status-webhook-form label{display:block;margin:0 0 4px}
 .status-webhook-form #ggr-base{margin:0}
+.dlm-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.dlm-head h2,.dlm-head h3{margin:0}
+.dlm-head-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dlm-clients{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.dlm-client-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface-2);color:var(--fg);font-size:12px;cursor:pointer}
+.dlm-client-btn.active{border-color:var(--accent-line);background:var(--surface);box-shadow:var(--edge)}
+.dlm-list{display:grid;gap:8px;margin-top:10px}
+.dlm-row{padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);display:grid;gap:6px}
+.dlm-row-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+.dlm-row-title{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.dlm-row-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--fg-2)}
+.dlm-bar{position:relative;height:6px;border-radius:999px;background:var(--line);overflow:hidden;width:100%}
+.dlm-fill{height:100%;border-radius:999px;background:var(--accent);transition:width .25s ease}
+.dlm-fill.dlm-completed,.dlm-fill.dlm-importing{background:var(--ok)}
+.dlm-fill.dlm-stalled,.dlm-fill.dlm-paused,.dlm-fill.dlm-queued,.dlm-fill.dlm-checking{background:var(--warn)}
+.dlm-fill.dlm-error{background:var(--bad)}
+.dlm-fill.dlm-indet{width:35%!important;animation:dlm-slide 1.4s ease-in-out infinite}
+@keyframes dlm-slide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
+.dlm-top-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-variant-numeric:tabular-nums}
+.dlm-top-pill[hidden]{display:none}
+.dlm-compact{margin-bottom:12px;padding:10px 12px}
+.dlm-queue-bar{margin-top:4px;max-width:220px}
 
 
 @media(max-width:480px) and (orientation:portrait){
@@ -1133,8 +1292,8 @@ html:not(.sidebar-ready):has(#fallback-accent-5:checked){--accent:#7bd88f;}
 }
 #page :is(.update-advanced,.status-advanced){margin:0 0 16px;padding:0;background:var(--surface);border-color:var(--line)}
 #page :is(.update-advanced,.status-advanced)[hidden]{display:none}
-#page :is(.update-advanced,.status-advanced)>h3{margin:0;padding:13px 20px}
-:is(.update-advanced-section,.status-advanced>.status-section){border-top:1px solid var(--line);padding:14px 20px}
+#page :is(.update-advanced,.status-advanced)>h3{margin:0;padding:13px 18px}
+:is(.update-advanced-section,.status-advanced>.status-section){border-top:1px solid var(--line);padding:14px 18px}
 :is(.update-advanced-section,.status-section) h3{margin-bottom:6px}
 .card :is(.update-advanced-section,.status-section) p.help,.update-plugins>p.help{margin:0 0 10px}
 .card .status-section p.help{max-width:none;text-wrap:pretty}
@@ -1279,7 +1438,7 @@ body:has(#chat-dock-fab-wrap:not([hidden])) #page:has(.update-overview){
   .update-comparison,.update-comparison.has-build-dates,.status-metrics,.status-playback-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   :is(.update-comparison,.status-metrics,.status-playback-metrics)>div:nth-child(odd){border-left:0}
   :is(.update-comparison,.status-metrics,.status-playback-metrics)>div:nth-child(n+3){border-top:1px solid var(--line)}
-  #page :is(.update-advanced,.status-advanced)>h3,.update-advanced-section{padding:12px 14px}
+  #page :is(.update-advanced,.status-advanced)>h3,#page :is(.update-advanced-section,.status-advanced>.status-section){padding-block:12px}
   .update-pr-table .update-plugin-details-cell{text-align:center}
 }
 """
@@ -1287,6 +1446,10 @@ body:has(#chat-dock-fab-wrap:not([hidden])) #page:has(.update-overview){
 
 # Narrow screens keep the full navigation drawer and independently scroll tables.
 CSS += """
+@media(max-width:540px){
+  #page :is(.update-advanced,.status-advanced)>h3,#page :is(.update-advanced-section,.status-advanced>.status-section){padding-inline:14px}
+}
+
 #main,.page,.card,.panels>*{min-width:0}
 .library-platform-choice select{min-height:40px;max-width:100%;margin-bottom:8px}
 .library-platforms{max-width:100%}
@@ -1379,8 +1542,10 @@ THEME_BOOT = r"""
 (function(){
   var MODES=['dark','light','sepia'], KEY='romarr.theme', AKEY='romarr.accent',
       FALLBACK='ACCENT_FALLBACK', root=document.documentElement,
-      PKEY='romarr.themePack', TOKENS=THEME_TOKENS, RADII=THEME_RADII,
-      CHOICES=THEME_CHOICES, shippedDefault=THEME_FRESH_DEFAULT;
+      PKEY='romarr.themePack', SKEY='romarr.seasonRegion',
+      TOKENS=THEME_TOKENS, RADII=THEME_RADII,
+      CHOICES=THEME_CHOICES, shippedDefault=THEME_FRESH_DEFAULT,
+      SEASONAL=THEME_SEASONAL_DATA;
 
   function store(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
   function recall(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
@@ -1520,11 +1685,175 @@ THEME_BOOT = r"""
     try{ root.dispatchEvent(new CustomEvent('themechange')); }catch(e){}
   }
 
-  // Only browsers without any prior appearance choice get the new default.
-  // The implicit choice never writes storage just by rendering.
-  var defaultPack=cleanPack(shippedDefault);
-  var useDefault=!!defaultPack && recall(KEY)===null && recall(AKEY)===null && recall(PKEY)===null;
+  // Location-aware seasonal default: resolved strictly offline from the local
+  // clock, browser timezone, DST polarity and locale, never touching the network
+  // or writing storage until the user makes a manual choice.
+  var fallbackDefault=cleanPack(shippedDefault);
+  function readSeasonRegion(){
+    var r=recall(SKEY);
+    return (r==='northern'||r==='southern')?r:'auto';
+  }
+  function currentDate(){
+    var raw=window.__ROMARR_NOW__;
+    if(raw instanceof Date && !isNaN(raw.getTime())) return raw;
+    if(typeof raw==='string'){
+      var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+      if(m) return new Date(Number(m[1]),Number(m[2])-1,Number(m[3]),12,0,0);
+      var parsed=new Date(raw);
+      if(!isNaN(parsed.getTime())) return parsed;
+    }
+    if(typeof raw==='number'){
+      var dt=new Date(raw);
+      if(!isNaN(dt.getTime())) return dt;
+    }
+    return new Date();
+  }
+  function currentTz(){
+    if(typeof window.__ROMARR_TZ__==='string') return window.__ROMARR_TZ__.trim();
+    try{
+      if(typeof Intl!=='undefined'&&Intl.DateTimeFormat){
+        return String(Intl.DateTimeFormat().resolvedOptions().timeZone||'').trim();
+      }
+    }catch(e){}
+    return '';
+  }
+  function currentLocale(){
+    if(typeof window.__ROMARR_LOCALE__==='string') return window.__ROMARR_LOCALE__.trim();
+    try{
+      if(typeof navigator!=='undefined'&&navigator){
+        return String(navigator.language||(navigator.languages&&navigator.languages[0])||'').trim();
+      }
+    }catch(e){}
+    return '';
+  }
+  function localeParts(loc){
+    var raw=String(loc||'').trim().replace(/_/g,'-');
+    if(!raw) return ['',''];
+    var parts=raw.split('-').filter(Boolean), lang=(parts[0]||'').toLowerCase(), country='';
+    for(var i=1;i<parts.length;i++){
+      if(parts[i].length===1) break;
+      if(/^[A-Za-z]{2}$/.test(parts[i])){ country=parts[i].toUpperCase(); break; }
+    }
+    return [lang,country];
+  }
+  function isUtcTz(tz){
+    var s=String(tz||'').trim().toLowerCase();
+    return !s||s==='utc'||s==='etc/utc'||s==='etc/gmt'||s==='gmt'||s==='z';
+  }
+  function hasIn(list,val){ return Array.isArray(list)&&list.indexOf(val)>=0; }
+  function detectDstSouth(year){
+    if(typeof window.__ROMARR_DST_SOUTH__==='boolean') return window.__ROMARR_DST_SOUTH__;
+    if(typeof window.__ROMARR_TZ__==='string') return false;
+    try{ return new Date(year,0,1).getTimezoneOffset() < new Date(year,6,1).getTimezoneOffset(); }
+    catch(e){ return false; }
+  }
+  function detectHemisphere(tz,loc,year){
+    var rules=(SEASONAL&&SEASONAL.rules)||{};
+    var dstSouth=detectDstSouth(year);
+    if(!isUtcTz(tz)){
+      var prefs=rules.southPrefixes||[];
+      for(var i=0;i<prefs.length;i++){
+        if(tz.indexOf(prefs[i])===0) return 'southern';
+      }
+      if(hasIn(rules.southTz,tz)||dstSouth) return 'southern';
+      return 'northern';
+    }
+    if(dstSouth) return 'southern';
+    var lp=localeParts(loc);
+    return hasIn(rules.southCountries,lp[1])?'southern':'northern';
+  }
+  function detectFestivals(tz,loc){
+    var rules=(SEASONAL&&SEASONAL.rules)||{}, out={};
+    if(!isUtcTz(tz)){
+      if(hasIn(rules.eastAsiaTz,tz)){ out.lny=true; out.sakura=true; }
+      if(hasIn(rules.seAsiaTz,tz)) out.lny=true;
+      if(hasIn(rules.southAsiaTz,tz)) out.diwali=true;
+      return out;
+    }
+    var lp=localeParts(loc), lang=lp[0], country=lp[1];
+    if(hasIn(rules.eastAsiaCountries,country)||(!country&&hasIn(rules.eastAsiaLangs,lang))){
+      out.lny=true; out.sakura=true;
+    }
+    if(hasIn(rules.seAsiaCountries,country)||(!country&&hasIn(rules.seAsiaLangs,lang))) out.lny=true;
+    if(hasIn(rules.southAsiaCountries,country)||(!country&&hasIn(rules.southAsiaLangs,lang))) out.diwali=true;
+    return out;
+  }
+  function dayNum(y,m,d){ return Math.floor(Date.UTC(y,m-1,d)/86400000); }
+  function inDateWindow(y,m,d,table,before,after){
+    if(!table) return false;
+    var cur=dayNum(y,m,d), yrs=[y-1,y,y+1];
+    for(var i=0;i<yrs.length;i++){
+      var md=table[String(yrs[i])];
+      if(!md||md.length<2) continue;
+      var delta=cur-dayNum(yrs[i],md[0],md[1]);
+      if(delta>=-before&&delta<=after) return true;
+    }
+    return false;
+  }
+  function computeSeasonal(){
+    var now=currentDate(), y=now.getFullYear(), m=now.getMonth()+1, d=now.getDate(),
+        tz=currentTz(), loc=currentLocale(), region=readSeasonRegion(),
+        detected=detectHemisphere(tz,loc,y), hemi=region==='auto'?detected:region,
+        fest=detectFestivals(tz,loc), rules=(SEASONAL&&SEASONAL.rules)||{},
+        id, occasion, scope;
+    if(m===12&&d>=18&&d<=26){
+      id='seasonal-christmas'; occasion='Christmas'; scope='global';
+    }else if((m===12&&d>=30)||(m===1&&d<=2)){
+      id='seasonal-new-year'; occasion='New Year'; scope='global';
+    }else if(fest.lny&&inDateWindow(y,m,d,rules.lunarNewYear,1,5)){
+      id='seasonal-lunar-new-year'; occasion='Lunar New Year'; scope='regional';
+    }else if(fest.sakura&&((m===3&&d>=20)||(m===4&&d<=15))){
+      id='seasonal-sakura'; occasion='Sakura Season'; scope='regional';
+    }else if(fest.diwali&&inDateWindow(y,m,d,rules.diwali,1,2)){
+      id='seasonal-diwali'; occasion='Diwali'; scope='regional';
+    }else if((m===10&&d>=24)||(m===11&&d===1)){
+      id='seasonal-halloween'; occasion='Halloween'; scope='global';
+    }else{
+      var north=(m===12||m<=2)?['seasonal-winter','Winter']
+               :(m<=5)?['seasonal-spring','Spring']
+               :(m<=8)?['seasonal-summer','Summer']:['seasonal-autumn','Autumn'];
+      var south=(m===12||m<=2)?['seasonal-summer','Summer']
+               :(m<=5)?['seasonal-autumn','Autumn']
+               :(m<=8)?['seasonal-winter','Winter']:['seasonal-spring','Spring'];
+      var pick=hemi==='southern'?south:north;
+      id=pick[0]; occasion=pick[1]; scope='hemisphere';
+    }
+    var rawPack=(SEASONAL&&SEASONAL.packs&&Object.prototype.hasOwnProperty.call(SEASONAL.packs,id))
+      ?SEASONAL.packs[id]:null;
+    var resolved=cleanPack(rawPack)||fallbackDefault;
+    return {
+      id:resolved?resolved.id:id,
+      name:resolved?resolved.name:occasion,
+      occasion:occasion,
+      scope:scope,
+      hemisphere:hemi,
+      detectedHemisphere:detected,
+      region:region,
+      pack:resolved
+    };
+  }
+  var seasonalState=computeSeasonal();
+  var defaultPack=seasonalState.pack||fallbackDefault;
+  function hasStoredChoice(){ return recall(KEY)!==null || recall(AKEY)!==null || recall(PKEY)!==null; }
+  var useDefault=!!defaultPack && !hasStoredChoice();
+  var previewing=false;
+  function syncSeasonal(repaint){
+    if(hasStoredChoice()) useDefault=false;
+    var next=computeSeasonal(), nextPack=next.pack||fallbackDefault;
+    var changed=!!useDefault && (!defaultPack || !nextPack || defaultPack.id!==nextPack.id);
+    seasonalState=next;
+    defaultPack=nextPack;
+    if(changed && repaint && !previewing && defaultPack){
+      paintPack(defaultPack); apply(defaultPack.base,defaultPack.colors.accent);
+    }
+    return next;
+  }
   function selectedPack(){ return readPack() || (useDefault?defaultPack:null); }
+  if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+    document.addEventListener('visibilitychange',function(){
+      if(!document.hidden) syncSeasonal(true);
+    });
+  }
   var mode=recall(KEY);
   if(MODES.indexOf(mode)<0){
     // Nothing stored, so the operating system's answer is the best guess
@@ -1597,6 +1926,7 @@ THEME_BOOT = r"""
     set:function(mode,accent){
       // Picking a plain mode is leaving any theme: its colours would
       // otherwise sit inline on top of the mode that was asked for.
+      previewing=false;
       if(MODES.indexOf(mode)>=0){ useDefault=false; forget(PKEY); paintPack(null); }
       else if(useDefault && rgb(accent)){ store(PKEY,JSON.stringify(defaultPack)); useDefault=false; }
       var m=MODES.indexOf(mode)>=0?mode:this.mode(),
@@ -1604,16 +1934,51 @@ THEME_BOOT = r"""
       apply(m,a); store(KEY,m); store(AKEY,a);
     },
     pack:function(){ return selectedPack(); },
+    isSeasonal:function(){ if(hasStoredChoice()) useDefault=false; return !!useDefault && !!defaultPack; },
+    seasonal:function(){
+      var s=syncSeasonal(true);
+      return {
+        id:s.id, name:s.name, occasion:s.occasion, scope:s.scope,
+        hemisphere:s.hemisphere, detectedHemisphere:s.detectedHemisphere,
+        region:s.region, active:!!useDefault && !!defaultPack
+      };
+    },
+    seasonRegion:function(){ return readSeasonRegion(); },
+    setSeasonRegion:function(r){
+      var v=(r==='northern'||r==='southern')?r:'auto';
+      if(v==='auto') forget(SKEY); else store(SKEY,v);
+      if(hasStoredChoice()) useDefault=false;
+      seasonalState=computeSeasonal();
+      defaultPack=seasonalState.pack||fallbackDefault;
+      if(useDefault && !previewing && defaultPack){
+        paintPack(defaultPack); apply(defaultPack.base,defaultPack.colors.accent);
+      }else{
+        try{ root.dispatchEvent(new CustomEvent('themechange')); }catch(e){}
+      }
+      return v;
+    },
+    useSeasonal:function(){
+      previewing=false;
+      forget(KEY); forget(AKEY); forget(PKEY);
+      seasonalState=computeSeasonal();
+      defaultPack=seasonalState.pack||fallbackDefault;
+      useDefault=!!defaultPack;
+      if(!defaultPack){ paintPack(null); apply(this.mode(),FALLBACK); return false; }
+      paintPack(defaultPack); apply(defaultPack.base,defaultPack.colors.accent);
+      return true;
+    },
     // Applies a theme and remembers it in this browser; null goes back to
     // the plain mode underneath. False when the pack does not validate.
     setPack:function(p){
       if(p===null){
+        previewing=false;
         if(useDefault){ store(KEY,this.mode()); store(AKEY,this.accent()); useDefault=false; }
         forget(PKEY); paintPack(null); apply(this.mode(),this.accent());
         return true;
       }
       var c=cleanPack(p);
       if(!c) return false;
+      previewing=false;
       useDefault=false; store(PKEY,JSON.stringify(c)); store(KEY,c.base); store(AKEY,c.colors.accent);
       paintPack(c); apply(c.base,c.colors.accent);
       return true;
@@ -1623,14 +1988,17 @@ THEME_BOOT = r"""
     preview:function(p){
       var c=cleanPack(p);
       if(!c) return false;
+      previewing=true;
       paintPack(c); apply(c.base,c.colors.accent);
       return true;
     },
     endPreview:function(){
+      previewing=false;
+      syncSeasonal(false);
       var c=selectedPack(), a=recall(AKEY);
       paintPack(c);
       apply(c?c.base:(MODES.indexOf(recall(KEY))>=0?recall(KEY):this.mode()),
-            rgb(a)?a:(useDefault?defaultPack.colors.accent:FALLBACK));
+            rgb(a)?a:(useDefault&&defaultPack?defaultPack.colors.accent:FALLBACK));
     }
   };
 })();
@@ -1638,7 +2006,8 @@ THEME_BOOT = r"""
     "THEME_TOKENS", json.dumps(list(ui_themes.TOKENS))).replace(
     "THEME_RADII", json.dumps(ui_themes.RADII)).replace(
     "THEME_CHOICES", json.dumps(ui_themes.CHOICES)).replace(
-    "THEME_FRESH_DEFAULT", json.dumps(ui_themes.fresh_default()))
+    "THEME_FRESH_DEFAULT", json.dumps(ui_themes.fresh_default())).replace(
+    "THEME_SEASONAL_DATA", json.dumps(ui_themes.seasonal_bundle()))
 
 
 def ui_locale_json(code: str) -> str | None:
@@ -1749,6 +2118,12 @@ def _theme_control_html() -> str:
         'color:var(--text,#eff3f8);background:var(--surface-soft,rgba(255,255,255,0.03));'
         'border:1px solid var(--border,#273341);border-radius:6px;display:flex;align-items:center;justify-content:center;gap:4px;">'
         '<span>Issues</span><span style="font-size:10px;opacity:.7">↗</span></a>'
+        '<a id="discord-link" href="https://discord.gg/ZVzTpDjNV7" '
+        'target="_blank" rel="noopener noreferrer" class="nav" title="ROMarr community Discord" '
+        'style="flex:1;min-width:0;margin:0;padding:6px 8px;font-size:11.5px;font-weight:600;'
+        'color:var(--text,#eff3f8);background:var(--surface-soft,rgba(255,255,255,0.03));'
+        'border:1px solid var(--border,#273341);border-radius:6px;display:flex;align-items:center;justify-content:center;gap:4px;">'
+        '<span>Discord</span><span style="font-size:10px;opacity:.7">↗</span></a>'
         '<a id="project-link" href="https://github.com/snapetech-org/ROMarrNG" '
         'target="_blank" rel="noopener noreferrer" class="nav" '
         'title="ROMarrNG project" '
@@ -1847,10 +2222,25 @@ SETTINGS_ICON = (
     '</svg>'
 )
 
-def _nav_html() -> str:
+_DOWNLOAD_ONLY_NAV_GROUPS = frozenset({"Wanted"})
+_DOWNLOAD_ONLY_NAV_PAGES = frozenset({"queue", "blocklist", "indexers", "clients", "cloud"})
+
+
+def _nav_html(*, downloads_enabled: bool = True, local_ios: bool = False) -> str:
     """Render native category disclosures, subgroups, and canonical route links."""
     out = []
-    for group, items in NAV:
+    for group, raw_items in NAV:
+        if not downloads_enabled and group in _DOWNLOAD_ONLY_NAV_GROUPS:
+            continue
+        items = (
+            raw_items
+            if downloads_enabled
+            else [row for row in raw_items if row[0] not in _DOWNLOAD_ONLY_NAV_PAGES]
+        )
+        if local_ios:
+            items = [row for row in items if row[0] != "hub"]
+        if not items:
+            continue
         ident = group.lower()
         first_page = items[0][0]
         open_attr = ' open' if group == 'Library' else ''
@@ -2527,6 +2917,92 @@ function confirmMessage(source,values={}){
 }
 function promptMessage(source,values={},defaultValue=''){
   return window.prompt(translateTemplate(source,values,readInterfaceLanguage()),defaultValue);
+  t.className='toast'; t.role='status'; t.textContent=msg; document.body.append(t);
+  setTimeout(()=>t.remove(),4200);
+}
+// Say how a request went: `done` (text, or a function of the answer) when
+// ROMarr did it, else its reason. Returns the answer, or null when it was refused or never came. Some routes refuse
+// with only {"deleted": false} or {"revoked": false}.
+async function outcome(request,done,failed='ROMarr could not do that.'){
+  const r=await request.catch(()=>({error:'ROMarr did not answer. Try again in a moment.'}));
+  const refused=!r||r.error||[r.ok,r.deleted,r.revoked].includes(false);
+  const message=refused?r?.error||r?.message||failed:typeof done==='function'?done(r):done;
+  if(message)toast(message);
+  return refused?null:r;
+}
+// Whether the page a click happened on is still the one showing: ask before
+// drawing once a request is back.
+function samePage(){
+  const page=activePage, version=pageVersion;
+  return ()=>page===activePage&&version===pageVersion;
+}
+// Every button answers its click. While a request the click started is
+// unanswered the button carries data-pending, unless progress text ("Searching…")
+// has appeared since the click: one sign of progress is enough. If that request is lost and the
+// handler does not deal with it, say so and give the button back, so it cannot
+// stay stuck on "Searching…". Handlers keep their own messages.
+function answerClicks(win,doc){
+  const send=win.fetch.bind(win), waiting=new WeakMap(), lost=new WeakMap();
+  const progress=/…|\.\.\./;
+  let clicked=null;
+  doc.addEventListener('click',event=>{
+    const button=event.target.closest?.('button,[role="button"]');
+    const click=clicked=button?{button,disabled:button.disabled,
+      label:button.children.length?null:button.textContent,sent:false,told:false}:null;
+    if(click){
+      click.watch=new win.MutationObserver(changes=>{
+        if(!changes.some(change=>[...change.addedNodes,change.target.nodeType===3?change.target:'']
+          .some(node=>progress.test(node.textContent))))return;
+        click.told=true; click.watch.disconnect(); button.removeAttribute('data-pending');
+      });
+      click.watch.observe(doc.body,{childList:true,characterData:true,subtree:true});
+    }
+    // A task, not a microtask: handlers may await something before they send.
+    setTimeout(()=>{
+      if(clicked===click)clicked=null;
+      if(click&&!click.sent)click.watch.disconnect();
+    });
+  },true);
+  win.fetch=(...args)=>{
+    const click=clicked, answer=send(...args);
+    if(!click)return answer;
+    const {button}=click;
+    click.sent=true;
+    waiting.set(button,(waiting.get(button)||0)+1);
+    // Quick answers should not flicker.
+    const show=setTimeout(()=>{if(!click.told)button.setAttribute('data-pending','');},300);
+    let settled=false;
+    const settle=()=>{
+      if(settled)return;
+      settled=true;
+      clearTimeout(show);
+      const left=waiting.get(button)-1;
+      waiting.set(button,left);
+      if(!left){click.watch.disconnect();button.removeAttribute('data-pending');}
+    };
+    const lose=error=>{if(error&&error.name!=='AbortError')lost.set(error,click);};
+    answer.then(response=>{
+      // The wait ends when the body is in, or now if nobody reads it. A proxy's
+      // HTML error page fails here too, when it is parsed.
+      let reading=false;
+      for(const kind of ['json','text','blob']){
+        const read=response[kind]?.bind(response);
+        if(read)response[kind]=()=>{
+          reading=true;
+          return read().catch(error=>{lose(error);throw error;}).finally(settle);
+        };
+      }
+      setTimeout(()=>{if(!reading)settle();});
+    },error=>{settle();lose(error);});
+    return answer;
+  };
+  win.addEventListener('unhandledrejection',event=>{
+    const click=event.reason instanceof Object&&lost.get(event.reason);
+    if(!click)return;
+    click.button.disabled=click.disabled;
+    if(click.label!==null&&!click.button.children.length)click.button.textContent=click.label;
+    toast('ROMarr did not answer. Try again in a moment.');
+  });
 }
 
 /* ---------------- sidebar ---------------- */
@@ -2779,6 +3255,17 @@ function gameHref(platform,id,title,source="",libraryId=""){
   const route="#game/"+encodeURIComponent(platform||"")+"/"+encodeURIComponent(id?String(id):"~"+title)+"/"+encodeURIComponent(source);
   return libraryId?route+"/"+encodeURIComponent(libraryId)+"/"+encodeURIComponent(id?title||"":""):route;
 }
+async function refreshDownloadPolicy(){
+  const policy=$('#page')?.dataset;
+  if(policy?.downloadPluginRequired!=='1') return;
+  const version=pageVersion;
+  const status=await j('/api/v1/system/status').catch(()=>null);
+  if(version!==pageVersion) return;
+  if(typeof status?.downloads_enabled==='boolean'&&status.downloads_enabled!==(policy.downloadsEnabled!=='0')){
+    location.reload();
+  }
+}
+
 function go(pageSpec){
   const parts=String(pageSpec).split("/");
   let page=parts[0];
@@ -2790,6 +3277,7 @@ function go(pageSpec){
   // Hashes are untrusted input; inherited Object properties are not renderers.
   if(!Object.prototype.hasOwnProperty.call(RENDER,page)){page='library';pageSpec='library';ROUTE_ARGS=[];ROUTE_SPEC='library';}
   if(typeof RENDER!=='undefined'&&RENDER._queueTimer){clearInterval(RENDER._queueTimer);RENDER._queueTimer=null;}
+  if(typeof RENDER!=='undefined'&&RENDER._dlMonitorTimer){clearInterval(RENDER._dlMonitorTimer);RENDER._dlMonitorTimer=null;}
   if(RENDER._libraryTimer){clearTimeout(RENDER._libraryTimer);RENDER._libraryTimer=null;}
   if(activePage==='themes'&&page!=='themes'&&typeof ROMTHEME!=='undefined'&&ROMTHEME.endPreview) ROMTHEME.endPreview();
   activePage=page;
@@ -2813,6 +3301,15 @@ function go(pageSpec){
     hub:'ROM Hub — Plugins',emulators:'Emulator Hub',portal:'Library & Devices',assistant:'Chat Agent',cloud:'Cloud & File Hosts',agents:'AI Agents (MCP)'};
   $('#top h1').textContent=t(titles[page]||'ROMarr');
   $('#search').classList.toggle('hide', page !== 'library');
+  const _dlBlockedPages=new Set(['search','missing','lists','queue','blocklist','indexers','clients','cloud']);
+  if(page==='hub') refreshDownloadPolicy();
+  if($('#page')?.dataset.downloadsEnabled==='0'&&_dlBlockedPages.has(page)){
+    $('#page').innerHTML='<div class="card"><h3>Download Plugin Required</h3>'
+      +'<p class="help">Built-in downloading is disabled in this App Store build. ROMarr operates as a local library organizer, DAT checksum verifier, metadata manager, and remote server controller.</p>'
+      +'<p class="help">Install an external download plugin under <a href="#hub">Plugins</a> or connect to your self-hosted ROMarr server to manage remote transfers.</p>'
+      +'</div>';
+    return;
+  }
   const renderVersion=pageVersion;
   const content=$('#page');
   content?.setAttribute('aria-busy','true');
@@ -2914,9 +3411,37 @@ function pluginBrowserLink(row){
 
 // One installed plugin's own page: what it is, what it still needs, its
 // settings from its manifest, how to use it, a way to try it, and its README.
+const pluginStartHere=(d, canTry, canSync)=>{
+  const fields=Array.isArray(d.fields)?d.fields:[];
+  const caps=new Set(Array.isArray(d.capabilities)?d.capabilities:[]);
+  const missing=fields.filter(f=>f.required&&(f.type==='secret'?!f.set:
+    f.value==null||(typeof f.value==='string'&&!f.value.trim())||(Array.isArray(f.value)&&!f.value.length))).length;
+  const goals=[
+    ['search','Search for one known game and check its platform before using a result.'],
+    ['metadata','Pick a known RomM game. Enrich in RomM writes metadata; it is not a preview.'],
+    ['cores','List cores first and check that the emulator supports your device.'],
+    ['assets','List add-ons first and check which emulator each one is for.'],
+    ['firmware','List firmware first and confirm the exact hardware and version before using it.'],
+    ['sync','Review the saved source settings before running a refresh.'],
+    ['importer','Set up the ROM Hub download client from the plugins list before grabbing a result.'],
+    ['torrent','Set up a torrent client before grabbing results, then review them in Interactive Search.'],
+    ['stream','Use Open in browser only when a result offers that option.'],
+  ].filter(([cap])=>caps.has(cap)).map(([,text])=>text);
+  return '<section class="pd-box" aria-labelledby="pd-start-title"><h3 id="pd-start-title">Start here</h3>'
+    +'<ol><li>'+(d.enabled?'This plugin is enabled.':'Select Enable above when you’re ready to use this plugin.')+'</li>'
+    +(fields.length?'<li>'+(missing?'Fill in '+missing+' required '+(missing===1?'setting':'settings')+' below, then save.'
+      :'Review the settings below and save any changes before trying the plugin.')+'</li>':'')
+    +(goals.length?goals.map(text=>'<li>'+text+'</li>').join(''):
+      '<li>No in-app action is known for this plugin. Review its details below or go back to All plugins.</li>')
+    +'</ol><div class="row">'
+    +(fields.length?'<button type="button" class="mini" data-pd-jump="settings">Go to settings</button>':'')
+    +(canTry?'<button type="button" class="mini" data-pd-jump="try">Go to Try it</button>':'')
+    +(canSync?'<button type="button" class="mini" data-pd-jump="sync">Go to source sync</button>':'')
+    +'</div></section>';
+};
 const pluginDashboard=async(slug,onBack)=>{
-  const p=$('#page'), version=pageVersion;
-  const current=()=>activePage==='hub'&&pageVersion===version;
+  const p=$('#page'), version=pageVersion, sourcePage=activePage;
+  const current=()=>activePage===sourcePage&&pageVersion===version;
   p.innerHTML='<div class="empty">Opening '+esc(slug)+'…</div>';
   let d;
   try{d=await j('/api/v1/hub/plugin/detail?slug='+encodeURIComponent(slug));}
@@ -2964,16 +3489,46 @@ const pluginDashboard=async(slug,onBack)=>{
     +'empty to match on the library\'s own name and hashes.</div></div>');
   ['cores','assets','firmware'].filter(c=>caps.includes(c)).forEach(c=>tries.push(
     '<button class="mini" data-run="'+c+'">List '+c+'</button> '));
+  const safety=d.safety||{};
+  const deliv=d.delivery||{};
+  const delivSupported=deliv.supported||[];
+  const safetyTone=safety.mode==='rom_only'?'color:var(--ok)'
+    :safety.mode==='installer_verified'?'color:var(--warn)':'';
+  const delivOpt=(val,lbl)=>'<option value="'+esc(val)+'"'+(deliv.preferred===val?' selected':'')+'>'+esc(lbl)+'</option>';
+  const deliveryBox='<div class="pd-box" id="pd-safety-delivery"><h3>Delivery &amp; Payload Safety</h3>'
+    +'<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">'
+    +'<span class="pill" style="'+safetyTone+'">'+esc(safety.label||'Strict ROM-Only Guard')+'</span>'
+    +(delivSupported.length?delivSupported.map(m=>'<span class="pill">'+esc(m==='jdownloader'?'JDownloader 2':m==='direct'?'Direct / Hub':m==='browser'?'Browser':m)+'</span>').join(''):'')
+    +'</div>'
+    +'<p class="help">'+esc(safety.summary||'Unexpected executables are blocked and deleted automatically.')+'</p>'
+    +((safety.expected_extensions||[]).length?'<p class="help">Expected file types: <code>'+esc(safety.expected_extensions.slice(0,14).join(', '))+'</code></p>':'')
+    +(delivSupported.length?'<div class="pd-field" style="margin-top:8px"><label for="pd-delivery-mode">Preferred delivery method</label>'
+      +'<div class="row" style="gap:8px;flex-wrap:wrap"><select id="pd-delivery-mode">'
+      +delivOpt('auto','Auto (choose per result)')
+      +(delivSupported.includes('direct')?delivOpt('direct','Direct / ROM Hub Import'):'')
+      +(delivSupported.includes('jdownloader')?delivOpt('jdownloader','Send to JDownloader 2'):'')
+      +(delivSupported.includes('browser')?delivOpt('browser','Open in Browser'):'')
+      +'</select>'
+      +'<span class="help" style="margin:0">'+(deliv.jdownloader_configured
+        ?'JDownloader ready: <b>'+esc(deliv.jdownloader_name)+'</b>'
+        :'Want JDownloader 2 handoffs? <a href="#clients">Add JDownloader 2</a>')+'</span></div></div>':'')
+    +((d.setup_steps||[]).length?'<details style="margin-top:8px"><summary><b>Guided setup checklist ('+d.setup_steps.length+' steps)</b></summary><ol class="help">'
+      +d.setup_steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol></details>':'')
+    +'</div>';
   p.innerHTML=back
     +'<div class="pd-head"><h2>'+esc(d.name)+'</h2><span class="pill">v'+esc(d.version)+'</span>'
-    +(d.update_available?'<span class="pill" title="Update it from the plugins page">Update available: v'+esc(d.catalogue_version)+'</span>':'')
+    +(d.update_available?'<button class="mini accent" id="pd-update" title="Update to v'+esc(d.catalogue_version)+'">Update to v'+esc(d.catalogue_version)+'</button>':'')
     +'<span class="'+(d.enabled?'dot-ok':'dot-off')+'"></span><span>'+(d.enabled?'Enabled':'Disabled')+'</span>'
+    +'<button class="mini" data-run="test" id="pd-test">Test plugin</button>'
     +'<button class="mini" id="pd-toggle">'+(d.enabled?'Disable':'Enable')+'</button>'
-    +(String(d.repository||'').startsWith('https://')?'<a href="'+esc(d.repository)+'" target="_blank" rel="noopener">Source and instructions</a>':'')
+    +'<button class="mini" id="pd-remove">Remove</button>'
+    +(String(d.repository||'').startsWith('https://')?'<a class="mini" href="'+esc(d.repository)+'" target="_blank" rel="noopener">Docs &amp; source ↗</a>':'')
     +'</div>'
     +(d.description?'<p>'+esc(d.description)+'</p>':'')
     +(d.needs||[]).map(n=>'<div class="panel-note panel-warn">'+esc(n)+'</div>').join('')
+    +pluginStartHere(d,tries.length>0,canSync)
     +'<div class="pd-grid">'
+    +deliveryBox
     +((d.whats_new&&(d.whats_new.items||[]).length)?'<div class="pd-box"><h3>What\'s new in '+esc(d.whats_new.version)+'</h3><ul>'
       +d.whats_new.items.map(i=>'<li>'+esc(i.replace(/\*\*|`/g,''))+'</li>').join('')+'</ul></div>':'')
     +'<div class="pd-box"><h3>What it does and how to use it</h3>'
@@ -2982,26 +3537,58 @@ const pluginDashboard=async(slug,onBack)=>{
     +((d.network||[]).length?'<p class="help">Connects to: '+esc(d.network.join(', '))+'</p>':'')
     +((d.platforms||[]).length?'<p class="help">Covers '+d.platforms.length+' platforms.</p>':'')
     +'</div>'
-    +'<div class="pd-box"><h3>Settings</h3>'
+    +'<div class="pd-box" id="pd-settings" tabindex="-1"><h3>Settings</h3>'
     +((d.fields||[]).length?'<form id="pd-form" autocomplete="off">'+d.fields.map(field).join('')
       +'<button class="btn" type="submit">Save settings</button></form>'
       :'<p class="help">This plugin has no settings.</p>')
     +'</div>'
-    +(canSync?'<div class="pd-box"><h3>Source sync</h3>'
+    +(canSync?'<div class="pd-box" id="pd-sync-section" tabindex="-1"><h3>Source sync</h3>'
       +'<button class="mini" id="pd-sync">Sync now</button>'
       +'<p id="pd-sync-message" class="help" role="status"></p>'
       +'<progress id="pd-sync-progress" aria-label="Source sync progress" hidden></progress>'
       +'<div id="pd-sync-results"></div></div>':'')
-    +(tries.length?'<div class="pd-box"><h3>Try it</h3>'+tries.join('')+'<div id="pd-out"></div></div>':'')
+    +(tries.length?'<div class="pd-box" id="pd-try" tabindex="-1"><h3>Try it</h3>'+tries.join('')+'<div id="pd-out"></div></div>':'')
+    +'<div class="pd-box" id="pd-test-out" hidden></div>'
     +'</div>'
     +(d.terms?'<div class="panel-note"><b>Terms.</b> '+esc(d.terms)+'</div>':'')
     +(d.readme?'<details class="adv pd-box"><summary><b>Instructions (README)</b></summary><div class="pd-readme">'
       +mdLite(d.readme)+'</div></details>':'');
   $('#pd-back').onclick=onBack;
+  const delivSel=$('#pd-delivery-mode');
+  if(delivSel) delivSel.onchange=async()=>{
+    const mode=delivSel.value;
+    const r=await fetch('/api/v1/hub/plugin/delivery',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({slug,mode})}).then(x=>x.json()).catch(()=>({}));
+    toast(r.ok?'Saved delivery mode: '+mode:(r.error||'Could not save delivery mode'));
+  };
+  const updBtn=$('#pd-update');
+  if(updBtn) updBtn.onclick=async()=>{
+    updBtn.disabled=true; updBtn.textContent='Updating…';
+    const r=await fetch('/api/v1/hub/plugin/update-all',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({slug})}).then(x=>x.json()).catch(()=>({}));
+    toast(r.ok?(d.name+' updated'):(r.error||'Update could not complete'));
+    reopen();
+  };
+  const remBtn=$('#pd-remove');
+  if(remBtn) remBtn.onclick=async()=>{
+    if(!confirm('Uninstall plugin "'+d.name+'"?')) return;
+    remBtn.disabled=true;
+    const r=await fetch('/api/v1/hub/plugin',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({slug,action:'uninstall'})}).then(x=>x.json()).catch(()=>({}));
+    if(r.ok){ toast('Removed '+d.name); refreshDownloadPolicy(); onBack(); }
+    else{ remBtn.disabled=false; toast(r.error||'Could not uninstall '+d.name); }
+  };
+  const jumpTargets={settings:'#pd-settings',try:'#pd-try',sync:'#pd-sync-section'};
+  p.querySelectorAll('[data-pd-jump]').forEach(button=>button.onclick=()=>{
+    if(!current())return;
+    const target=$(jumpTargets[button.dataset.pdJump]);
+    target?.focus();
+  });
   $('#pd-toggle').onclick=async()=>{
     const r=await fetch('/api/v1/hub/plugin',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({slug,action:d.enabled?'disable':'enable'})}).then(r=>r.json()).catch(()=>({}));
     toast(r.ok?(d.enabled?'Disabled ':'Enabled ')+d.name:(r.err||r.error||'Could not change it'));
+    if(r.ok) refreshDownloadPolicy();
     reopen();
   };
   const sync=$('#pd-sync');
@@ -3070,7 +3657,9 @@ const pluginDashboard=async(slug,onBack)=>{
     else{btn.disabled=false; toast(r.error||'Could not save the settings');}
   };
   p.querySelectorAll('button[data-run]').forEach(b=>b.onclick=async()=>{
-    const action=b.dataset.run, out=$('#pd-out');
+    const action=b.dataset.run;
+    const out=action==='test'?($('#pd-test-out')||$('#pd-out')):$('#pd-out');
+    if(action==='test'&&out) out.hidden=false;
     const payload={slug,action};
     if(action==='search'){payload.query=$('#pd-q').value; payload.platform=$('#pd-plat').value;}
     if(action==='enrich'){
@@ -3081,14 +3670,64 @@ const pluginDashboard=async(slug,onBack)=>{
     const r=await fetch('/api/v1/hub/plugin/run',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)}).then(r=>r.json()).catch(()=>({error:'ROMarr did not answer.'}));
     b.disabled=false;
-    if(r.rows) out.innerHTML=(r.error?'<div class="panel-note panel-warn">'+esc(r.error)+'</div>':'')
-      +(r.rows.length?'<table class="pd-table"><tr><th>Title</th><th>Platform</th><th>Size</th></tr>'
-        +r.rows.map(x=>'<tr><td>'+esc(x.title||'')
-          +pluginBrowserLink(x)+'</td><td>'+esc(x.platform||'')+'</td><td>'
-          +(x.size_bytes?esc((x.size_bytes/1048576).toFixed(1)+' MB'):'')+'</td></tr>').join('')+'</table>'
-        :'<p class="help">No results from this plugin for that search.</p>');
-    else out.innerHTML=(r.error?'<div class="panel-note panel-warn">'+esc(r.error)+'</div>':'')
-      +((r.lines||[]).length?'<pre class="pd-out">'+esc(r.lines.join('\n'))+'</pre>':'');
+    if(r.rows){
+      const rows=r.rows;
+      const modes=r.delivery_modes||delivSupported||[];
+      out.innerHTML=(r.error?'<div class="panel-note panel-warn">'+esc(r.error)+'</div>':'')
+        +(rows.length?'<table class="pd-table"><tr><th>Title</th><th>Platform</th><th>Size</th><th>Deliver</th></tr>'
+          +rows.map((x,idx)=>{
+            const hasUrl=String(x.url||'').startsWith('http://')||String(x.url||'').startsWith('https://');
+            const canImp=modes.includes('direct')&&!x.browser_assisted;
+            const canJd=modes.includes('jdownloader')||hasUrl;
+            const canBr=modes.includes('browser')||hasUrl;
+            const btns=[]
+              .concat(canImp?['<button class="mini accent" data-deliv="import" data-idx="'+idx+'">Import</button>']:[])
+              .concat(canJd?['<button class="mini" data-deliv="jdownloader" data-idx="'+idx+'" title="Send link to JDownloader 2">JDownloader</button>']:[])
+              .concat(canBr?['<button class="mini" data-deliv="browser" data-idx="'+idx+'" title="Validate and get browser link">Browser</button>']:[])
+              .concat(hasUrl?['<button class="mini" data-copy-idx="'+idx+'" title="Copy URL">Copy</button>']:[]);
+            return '<tr><td>'+esc(x.title||'')+pluginBrowserLink(x)+'</td><td>'+esc(x.platform||'')+'</td><td>'
+              +(x.size_bytes?esc((x.size_bytes/1048576).toFixed(1)+' MB'):'')+'</td><td><div class="row" style="gap:4px;flex-wrap:wrap">'
+              +(btns.join('')||'<span class="dim">—</span>')+'</div></td></tr>';
+          }).join('')+'</table>'
+          :'<p class="help">No results from this plugin for that search.</p>');
+      out.querySelectorAll('button[data-deliv]').forEach(db=>db.onclick=async()=>{
+        const mode=db.dataset.deliv, item=rows[+db.dataset.idx];
+        db.disabled=true;
+        const dr=await fetch('/api/v1/hub/plugin/deliver',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({slug,mode,item})}).then(x=>x.json()).catch(()=>({error:'ROMarr did not answer.'}));
+        db.disabled=false;
+        if(!dr.ok){
+          if(dr.partial&&dr.sent){ db.disabled=true; db.textContent='Sent '+dr.sent+' (partial)'; }
+          toast(dr.error||'Delivery failed'); return;
+        }
+        if(dr.mode==='browser'&&dr.url){
+          let safeHref='';
+          try{
+            const parsed=new URL(String(dr.url));
+            if((parsed.protocol==='https:'||parsed.protocol==='http:')&&parsed.hostname&&!parsed.username&&!parsed.password){
+              safeHref=parsed.href;
+            }
+          }catch{}
+          if(!safeHref){ toast('Blocked unsafe browser URL'); return; }
+          const a=document.createElement('a');
+          a.className='mini accent'; a.href=safeHref; a.target='_blank'; a.rel='noopener noreferrer';
+          a.textContent='Open Link ↗';
+          db.replaceWith(a);
+          toast('Link validated — click Open Link ↗');
+        }else if(dr.mode==='jdownloader'){
+          toast('Sent to '+(dr.client||'JDownloader 2')+' ('+(dr.sent||1)+' link)');
+        }else{
+          toast('Queued safe ROM Hub import for '+(item.title||slug));
+        }
+      });
+      out.querySelectorAll('button[data-copy-idx]').forEach(cb=>cb.onclick=async()=>{
+        const u=String((rows[+cb.dataset.copyIdx]||{}).url||'');
+        if(!u) return;
+        try{ await navigator.clipboard.writeText(u); toast('Copied URL'); }
+        catch(_){ window.prompt('Copy URL:',u); }
+      });
+    }else out.innerHTML=(r.error?'<div class="panel-note panel-warn">'+esc(r.error)+'</div>':'')
+      +((r.lines||[]).length?'<h3>Plugin Self-Test / Output</h3><pre class="pd-out">'+esc(r.lines.join('\n'))+'</pre>':'');
   });
 };
 
@@ -3148,6 +3787,9 @@ RENDER.hub=async()=>{
       +esc(pl.slug)+'">Repair</button>':'');
   const card=pl=>{
     const caps=(pl.capabilities||[]).map(c=>'<span class="pill">'+esc(c)+'</span>').join(' ');
+    const safety=pl.safety||{};
+    const safetyPill=safety.label?'<span class="pill" style="font-size:10.5px;'+(safety.mode==='rom_only'?'color:var(--ok)':safety.mode==='installer_verified'?'color:var(--warn)':'')+'" title="'+esc(safety.summary||'')+'">'+esc(safety.label)+'</span>':'';
+    const delivPills=(pl.delivery_modes||[]).map(m=>'<span class="pill" style="font-size:10.5px">'+esc(m==='jdownloader'?'JD2':m==='direct'?'Direct':m==='browser'?'Browser':m)+'</span>').join(' ');
     const net=(pl.network||[]).slice(0,2).join(', ');
     const action = pl.runnable===false
       ? '<span class="help" style="margin:0" title="Plugins run on a ROMarr server or desktop install.">Server or desktop only</span>'
@@ -3157,8 +3799,10 @@ RENDER.hub=async()=>{
       ? '<span class="'+(pl.enabled?'dot-ok':'dot-off')+'"></span>'
         +'<span class="help" style="margin:0">'+(pl.enabled?'Enabled':'Disabled')+'</span>'
         +'<button class="mini accent" data-open="'+esc(pl.slug)+'">Open</button>'
+        +(pl.update_available?'<button class="mini accent" data-act="update-one" data-slug="'+esc(pl.slug)+'">Update v'+esc(pl.version)+'</button>':'')
         +'<button class="mini" data-act="'+(pl.enabled?'disable':'enable')+'" '
         +'data-slug="'+esc(pl.slug)+'">'+(pl.enabled?'Disable':'Enable')+'</button>'
+        +'<button class="mini" data-act="uninstall" data-slug="'+esc(pl.slug)+'" title="Uninstall plugin">Remove</button>'
       : '<button class="mini accent" data-act="install" data-slug="'+esc(pl.slug)+'">Install'
         +(pl.key_required?' · key needed':'')+'</button>';
     const ia=hs.archive_org_auth||{};
@@ -3266,8 +3910,8 @@ RENDER.hub=async()=>{
         +'<li>Newsgroup: '+esc(((ap.hints||{}).newsgroups||[]).join(', '))+'</li></ol></details>'
         +'<p class="help">'+esc(ap.credit||'')+'</p></div>' : '';
     return '<div class="pcard'+(pl.installed&&!pl.broken?' installed':'')+'">'
-      +'<h4>'+esc(pl.name)+(pl.author?'<span class="by">by '+esc(pl.author)+'</span>':'')+'</h4>'
-      +pluginOrigin(pl)
+      +'<h4>'+esc(pl.name)+(pl.version?' <span class="pill" style="font-size:10.5px">v'+esc(pl.installed_version||pl.version)+'</span>':'')+(pl.author?'<span class="by">by '+esc(pl.author)+'</span>':'')+'</h4>'
+      +'<div class="row" style="gap:4px;flex-wrap:wrap;margin-bottom:4px">'+pluginOrigin(pl)+safetyPill+delivPills+'</div>'
       +'<div class="desc">'+esc(pl.description||'No description supplied.')+'</div>'
       +'<div class="meta">'+(caps||'<span class="help" style="margin:0">no capabilities declared</span>')+'</div>'
       +(String(pl.repository||'').startsWith('https://')
@@ -3279,10 +3923,52 @@ RENDER.hub=async()=>{
       +authForm+cmForm+mdForm+apForm+'</div>';
   };
 
+  let companionRenderToken=0;
+  const renderCompanion=async(renderToken)=>{
+      if(localDemandOrigin()){
+        const path='/api/v1/hub/host-companion';
+        const response=await fetch(path,{credentials:'same-origin',cache:'no-store'}).catch(()=>null);
+        const offer=response?.ok?await response.json().catch(()=>null):null;
+        if(current() && showingCatalogue && renderToken===companionRenderToken && offer?.adapter_id==='romm-on-demand' && ['available','installed','enabled'].includes(offer.status)){
+          const item=document.createElement('section');
+          item.className='card';
+          item.innerHTML='<h3>RomM-On-Demand</h3><p role="status"></p>';
+          const status=item.querySelector('p');
+          p.prepend(item);
+          const show=state=>{
+            item.querySelector('button')?.remove();
+            const action={available:'install',installed:'enable',enabled:'disable'}[state];
+            status.textContent=state==='enabled'?
+              'Enabled. Configure local RomM-On-Demand in ROMarr before playing.':
+              'Registration does not download or launch a game.';
+            if(!action)return;
+            const button=document.createElement('button');
+            button.textContent={install:'Install',enable:'Enable',disable:'Disable'}[action];
+            item.append(button);
+            button.onclick=async()=>{
+              button.disabled=true;
+              const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{
+                'Content-Type':'application/json','X-ROMarr-Request':'1'},body:JSON.stringify({action})}).catch(()=>null);
+              const value=r?.ok?await r.json().catch(()=>null):null;
+              if(!current()||renderToken!==companionRenderToken)return;
+              if(value?.adapter_id==='romm-on-demand' && ['installed','enabled'].includes(value.status)){
+                show(value.status);
+              }else{
+                status.textContent='Could not change the local companion.';
+                button.disabled=false;
+              }
+            };
+          };
+          show(offer.status);
+        }
+      }
+  };
   const render=d=>{
   if(!current()||!showingCatalogue||d._catalogueRequest!==catalogueRequest)return;
+    renderCompanion(++companionRenderToken).catch(()=>{});
+  if(!current()||!showingCatalogue)return;
   const confined=hs.sandboxed===true;
-  const sandboxNote=hs.available===false ? '' :
+  const sandboxNote=(hs.available===false ? '' :
     (confined
       ? '<div class="panel-note" style="border-left:3px solid var(--ok)">'
         +'<b>Plugins run confined.</b> Each runs as its own subprocess with no '
@@ -3290,7 +3976,15 @@ RENDER.hub=async()=>{
         +'hosts it declared. It can still read files ROMarr can.</div>'
       : '<div class="panel-note panel-warn"><b>Plugins run with no '
         +'confinement.</b> '+esc(hs.sandbox_detail||'')+' A plugin you install '
-        +'can reach any host and read any file ROMarr can.</div>');
+        +'can reach any host and read any file ROMarr can.</div>'))
+    +'<div class="panel-note panel-warn" id="vimm-malware-advisory">'
+    +'<b>Security Advisory (Dec 2026 &mdash; Vimm&#39;s Lair &amp; ROM Sites):</b> '
+    +'On Dec 21, 2026, an automated campaign served MopsStealer Windows executables (<code>setup-instaler.exe</code>) on Vimm&#39;s Lair and several other ROM sites '
+    +'(<a href="https://kypwny.net/weblog/vimms-lair-setup-instaler-malware" target="_blank" rel="noopener noreferrer">Kypwny Analysis &#8599;</a> &middot; '
+    +'<a href="https://censys.com/blog/agentic-offensive-framework-rom-game-mod-malware/" target="_blank" rel="noopener noreferrer">Censys Report &#8599;</a>). '
+    +'<b>Update (Dec 25):</b> Vimm&#39;s Lair scrubbed The Vault and restored clean downloads, though its user database (hashed passwords) was exposed &mdash; rotate any reused Vimm&#39;s Lair password. '
+    +'ROMarr&#39;s Strict Payload Guard permanently blocks and deletes unexpected executables across all console ROM downloads; enable <b>ClamAV</b> and <b>DAT verification</b> in '
+    +'<a href="#media">Media Management</a>.</div>';
     const acq=hs.acquisition||'';
     const browserSources=hs.browser_search_plugins||[];
     const interactiveSources=(hs.searchable_plugins||[]).filter(slug=>!browserSources.includes(slug));
@@ -3325,7 +4019,7 @@ RENDER.hub=async()=>{
     const chips=facets.map(([name,n])=>
       '<span class="chip'+(cap===name?' on':'')+'" data-cap="'+esc(name)+'">'
       +esc(name)+'<span class="n">'+n+'</span></span>').join('');
-    const quickFilters=[['guides','Guides & FAQs'],['tutorials','Video Tutorials'],['mods','Mods & Addons'],['bots','Bots & Tools'],['github','Open-Source Repos']].map(([kw,label])=>
+    const quickFilters=[['homebrew','Homebrew'],['fantasy','Fantasy Consoles'],['patches','Patches & Hacks'],['guides','Guides & FAQs'],['tutorials','Video Tutorials'],['mods','Mods & Addons'],['bots','Bots & Tools'],['downloaders','Downloaders'],['github','Open-Source Repos']].map(([kw,label])=>
       '<button type="button" class="chip'+(q===kw?' on':'')+'" data-quick="'+esc(kw)+'" aria-pressed="'+(q===kw?'true':'false')+'">'+esc(label)+'</button>').join('');
     const starters=[
       ['archive-org','Internet Archive','Classic ROM & disc sets'],
@@ -3338,7 +4032,8 @@ RENDER.hub=async()=>{
     const visibleStarters=starters.filter(([slug])=>
       items.some(x=>x.slug===slug)||(hs.searchable_plugins||[]).includes(slug)
     );
-    const starterBar=visibleStarters.length?'<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)">'
+    const dlOn=($('#page')?.dataset.downloadsEnabled!=='0');
+    const starterBar=(dlOn&&visibleStarters.length)?'<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)">'
       +'<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">'
       +'<span style="font-size:11.5px;font-weight:600;color:var(--fg-2)">Recommended Zero-Key Starter Sources</span>'
       +'<span class="dim" style="font-size:11px">One-click install, no API key needed</span></div>'
@@ -3364,22 +4059,33 @@ RENDER.hub=async()=>{
       +(bot.webhook&&bot.webhook.state!=='disabled'?' Webhook: '+esc(bot.webhook.detail)+'.':'')+'</div>'
       +'<a class="mini" href="https://github.com/snapetech-org/ROMarrNG/blob/main/docs/DISCORD.md" target="_blank" rel="noopener">Discord setup</a></div>':'';
 
+    const updatesAvail=d.updates_count||items.filter(x=>x.update_available).length||0;
+    const safetyInfo=d.safety||{};
     p.innerHTML='<div class="card">'
       +'<div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">'
       +'<div><h3 style="margin:0">ROM Hub &mdash; Plugins &amp; Sources</h3>'
-      +'<p class="help" style="margin:4px 0 0">Install game, mod, guide, and community plugins. ROMarr verifies and imports into your library.</p></div>'
+      +'<p class="help" style="margin:4px 0 0">Install game, homebrew, mod, guide, and downloader plugins. Every download passes ROMarr\'s Strict Payload Guard (ROM-only by default; executables blocked outside verified PC repacks).</p></div>'
       +'<div class="row" style="gap:8px;flex-wrap:wrap">'
-      +'<button class="btn" id="hub-connect">Set up downloads</button>'
-      +'<button class="btn ghost" id="hub-search">Interactive Search</button>'
+      +(updatesAvail?'<button class="btn" id="hub-update-all">Update All ('+updatesAvail+')</button>':'')
+      +(dlOn?'<button class="btn" id="hub-connect">Set up downloads</button>'
+        +'<button class="btn ghost" id="hub-search">Interactive Search</button>':'')
+      +'<a class="btn ghost" href="#clients">Downloader Plugins</a>'
       +'<a class="btn ghost" href="https://github.com/BlizzHacker/rom-hub" target="_blank" rel="noopener">Docs</a>'
       +'</div></div>'
+      +'<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">'
+      +'<span class="pill" style="color:var(--ok)">Strict ROM Guard Active ('+esc(String(safetyInfo.blocked_extensions_count||35))+' exec types blocked)</span>'
+      +'<span class="pill">Installed: '+esc(String(d.installed_count||0))+'</span>'
+      +(updatesAvail?'<span class="pill" style="color:var(--warn)">Updates available: '+esc(String(updatesAvail))+'</span>':'<span class="pill">All installed up to date</span>')
+      +(safetyInfo.total_blocked?'<span class="pill" style="color:var(--bad)">Blocked payloads: '+esc(String(safetyInfo.total_blocked))+'</span>':'')
+      +'</div>'
+      +(dlOn?'':'<div class="panel-note" role="status" style="margin-top:8px"><b>Local Library Mode (Store Compliant):</b> Built-in downloading is not included in this build. Install an opt-in downloader plugin from your self-hosted forge or connect to your ROMarr server to enable remote transfers.</div>')
       +starterBar+'</div>'
       +acqNote+browserNote
       +'<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">'
       +'<h3 style="margin:0">Plugin Catalog <span class="pill" style="margin-left:6px">'+items.length+' of '+(d.total||0)+'</span></h3>'
       +'</div>'
       +pluginSources(d)
-      +(d.runtime===false?'':'<div class="panel" style="margin:8px 0"><b>Unofficial community plugins</b>'
+      +((d.runtime===false||!dlOn)?'':'<div class="panel" style="margin:8px 0"><b>Unofficial community plugins</b>'
         +'<p class="help">Add the maintained unofficial catalog to browse more plugins. Adding the catalog does not install or run plugins. Review each plugin before installing it.</p>'
         +'<button class="mini" type="button" id="hub-add-unofficial">Add unofficial catalog</button>'
         +(unofficialOnly?'<button class="mini" type="button" id="hub-all-catalogues">Show all catalogs</button>':'')
@@ -3505,8 +4211,17 @@ RENDER.hub=async()=>{
       +'entry and hands you a link to review and submit yourself.</div></div>'
       +'</div></details>';
 
-    $('#hub-connect').onclick=()=>editItem('downloadclient',{type:'hub'},()=>RENDER.hub());
-    $('#hub-search').onclick=()=>go('search');
+    {const hc=$('#hub-connect'); if(hc) hc.onclick=()=>editItem('downloadclient',{type:'hub'},()=>RENDER.hub());}
+    {const hsb=$('#hub-search'); if(hsb) hsb.onclick=()=>go('search');}
+    const updAll=$('#hub-update-all');
+    if(updAll) updAll.onclick=async()=>{
+      updAll.disabled=true; updAll.textContent='Updating…';
+      const r=await fetch('/api/v1/hub/plugin/update-all',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+        .then(x=>x.json()).catch(()=>({ok:false,error:'Could not update plugins'}));
+      toast(r.ok?'Updated installed plugins':(r.error||'Some plugins could not be updated'));
+      hs=await j('/api/v1/hub/status').catch(()=>hs);
+      render(await load());
+    };
     const unofficial=$('#hub-add-unofficial');
     if(unofficial)unofficial.onclick=async()=>{
       unofficial.disabled=true;
@@ -3525,6 +4240,8 @@ RENDER.hub=async()=>{
       communityStatus='Unofficial catalog registered. No plugins were installed.';
       q='';cap='';inst='';unofficialOnly=true;
       render(await load());
+
+
       if(current())$('#hub-all-catalogues')?.focus();
     };
     const allCatalogues=$('#hub-all-catalogues');
@@ -3939,11 +4656,14 @@ RENDER.hub=async()=>{
 
     p.querySelectorAll('button[data-act]').forEach(b=>b.onclick=async()=>{
       const slug=b.dataset.slug, action=b.dataset.act;
+      if(action==='uninstall'&&!confirm('Uninstall plugin "'+slug+'"?')) return;
       b.disabled=true; b.textContent='Working…'; actionError=null;
       try{
-        const r=await fetch('/api/v1/hub/plugin',{method:'POST',
+        const endpoint=(action==='update-all'||action==='update-one')?'/api/v1/hub/plugin/update-all':'/api/v1/hub/plugin';
+        const reqBody=action==='update-all'?{}:(action==='update-one'?{slug}:{slug,action});
+        const r=await fetch(endpoint,{method:'POST',
           headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({slug,action})});
+          body:JSON.stringify(reqBody)});
         let result={};
         try{result=await r.json();}catch(_){result={};}
         if(!r.ok||result.ok!==true){
@@ -3957,7 +4677,11 @@ RENDER.hub=async()=>{
             translateLabel('ui.romarr-did-not-answer.350ec27a93',readInterfaceLanguage())}};
       }
       hs=await j('/api/v1/hub/status').catch(()=>hs);
+      if(!actionError) refreshDownloadPolicy();
       if(action==='repair'&&!actionError) toast('Plugin repaired.');
+      if(action==='update-one'&&!actionError) toast('Updated '+slug+'.');
+      if(action==='update-all'&&!actionError) toast('Plugins updated.');
+      if(action==='uninstall'&&!actionError) toast('Uninstalled '+slug+'.');
       if(action==='install'&&!actionError){
         toast('Installed. Here is what it does and how to set it up.');
         return openDashboard(slug);
@@ -3974,7 +4698,10 @@ RENDER.hub=async()=>{
           headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
         const d=await r.json();
         if(!r.ok||!d.ok)actionError=d.error||d.reason||d.err||d.out||'The plugin could not be installed.';
-        else toast('Plugin installed. Check its instructions for any account setup.');
+        else{
+          toast('Plugin installed. Check its instructions for any account setup.');
+          refreshDownloadPolicy();
+        }
       }catch(e){actionError='Could not reach ROMarr. Please try again.';}
       hs=await j('/api/v1/hub/status').catch(()=>hs);
       render(await load());
@@ -4098,7 +4825,8 @@ RENDER.library=async()=>{
   // 8,112" looking like the same claim, when not one of those 94,415 is a
   // file on this disk. A chip whose contents are wholly or partly catalogued
   // now shows the split and says which is which on hover.
-  const chips=(d.platforms||[]).filter((x,i)=>i<12||x.platform===LIB.platform).map(x=>{
+  const activePlatform=d.selected_platform||LIB.platform;
+  const chips=(d.platforms||[]).filter((x,i)=>i<12||x.platform===activePlatform).map(x=>{
     const part=x.cached!==undefined&&x.cached<x.count;
     const cat=x.catalogued||0, disk=x.on_disk||0;
     const mixed=cat>0;
@@ -4126,8 +4854,24 @@ RENDER.library=async()=>{
     if(!list||!list.length) return '';
     return `<select data-lf="${key}" aria-label="${esc(label)}" style="padding:4px 8px;font-size:12px">
       <option value="">${label}</option>
-      ${list.map(x=>`<option value="${esc(x.value)}"${LIB[key]===x.value?' selected':''}
-        >${esc(fmt?fmt(x.value):x.value)} (${num(x.count)})</option>`).join('')}
+    const tip=part&&mixed
+      ? ['Loaded {cached} of {total} so far — on disk: {disk} · catalogued elsewhere: {catalogued}',
+         {cached:fmt(x.cached),total:fmt(x.count),disk:fmt(disk),catalogued:fmt(cat)}]
+      : part
+        ? ['Loaded {cached} of {total} so far',{cached:fmt(x.cached),total:fmt(x.count)}]
+        : mixed
+          ? ['On disk: {disk} · Catalogued elsewhere: {catalogued}',
+             {disk:fmt(disk),catalogued:fmt(cat)}]
+          : null;
+    const tipAttrs=tip
+      ? ` title="${esc(translateTemplate(tip[0],tip[1],readInterfaceLanguage()))}"
+          data-i18n-title-template-key="${esc(stableLocalizationKey(tip[0])||tip[0])}"
+          data-i18n-title-values="${esc(JSON.stringify(tip[1]))}"`
+      : '';
+    return `<button class="btn ${activePlatform===x.platform?'':'ghost'}" data-plat="${esc(x.platform)}"
+      style="padding:4px 10px;font-size:12px"${tipAttrs}>${esc(x.platform)}
+      <span style="color:var(--dim)">${part?fmt(x.cached)+'/'+fmt(x.count):fmt(x.count)}</span>
+      ${mixed?`<span style="color:var(--dim);font-size:11px">${interfaceTemplateMarkup('ui.count-here.ad5e58f564',{count:fmt(disk)})}</span>`:''}</button>`;
     </select>`;
   };
   const coverage=f.identified&&d.grand_total
@@ -4161,7 +4905,12 @@ RENDER.library=async()=>{
   const filterCount=[LIB.genre,LIB.region,LIB.decade,LIB.origin,LIB.source,LIB.sort,LIB.tag].filter(Boolean).length;
   const head=()=>{
     const filtersOpen=LIB.filtersOpen===null?(typeof matchMedia!=='function'||!matchMedia('(max-width:700px)').matches):LIB.filtersOpen;
-    return libraryScanHelp(d)+banner+`<div class="library-platform-choice">${sel('platform','All platforms',(d.platforms||[]).map(x=>({value:x.platform,count:x.count})))}</div>
+    const platformOptions=(d.platforms||[]).map(x=>({value:x.platform,count:x.count}));
+    if(activePlatform&&!platformOptions.some(x=>x.value===activePlatform))
+      platformOptions.push({value:activePlatform});
+    const platformOrder=new Intl.Collator(undefined,{sensitivity:'base',numeric:true});
+    platformOptions.sort((a,b)=>platformOrder.compare(a.value,b.value));
+    return libraryScanHelp(d)+banner+`<div class="library-platform-choice">${sel('platform','All platforms',platformOptions)}</div>
     <div class="row library-platforms" aria-label="Popular platforms" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">
       <button class="btn ${LIB.platform?'ghost':''}" data-plat=""
         style="padding:4px 10px;font-size:12px">All
@@ -4194,15 +4943,18 @@ RENDER.library=async()=>{
     </div></details>
     <p class="help" style="margin-bottom:10px">
       Showing ${d.total?LIB.offset+1:0}–${Math.min(LIB.offset+items.length,d.total)}
-      of ${d.total}${LIB.platform?` on ${esc(LIB.platform)}`:''}${q?` matching “${esc(q)}”`:''}
+      of ${d.total}${activePlatform?` on ${esc(activePlatform)}`:''}${q?` matching “${esc(q)}”`:''}
+      ${d.grouped_discs?` · ${d.grouped_discs} more disc file${d.grouped_discs>1?'s':''} listed under ${d.grouped_discs>1?'their games':'its game'}`:''}
       · ${d.grand_total} cached across ${(d.platforms||[]).length} platforms
       ${scanRunning?' · <b>still loading from the library server…</b>':d.partial?' · <b>scan incomplete — see the scan status above</b>':''}
       ${d.error?` · <span style="color:var(--warn)">last refresh: ${esc(d.error)}</span>`:''}
       ${d.scan&&d.scan.stage==='unchanged'?` · <span title="${esc(d.scan_message||'')}">up to date</span>`:''}
       ${scanRunning?'':' · <button class="btn ghost" id="lib-rescan" style="padding:2px 8px;font-size:12px" title="Read every library again now. ROMarr also re-reads automatically when it detects new or changed files.">Rescan</button>'}
       · <button class="btn ghost" id="lib-roulette" style="padding:2px 8px;font-size:12px" title="Spin Backlog Roulette to pick a random game from your library">Backlog Roulette</button>
+      · <button class="btn ghost" id="lib-insights" style="padding:2px 8px;font-size:12px" title="View backlog burn-down, play-time streak, and recommended next games">Backlog Insights</button>
       <label class="help"><input type="checkbox" id="lib-never-played"> Never played only</label></p>
-      <div id="lib-roulette-box"></div>`;
+      <div id="lib-roulette-box"></div>
+      <div id="lib-insights-box"></div>`;
   };
 
   if(!items.length){
@@ -4236,12 +4988,12 @@ RENDER.library=async()=>{
       <span id="lib-tag-count" class="help" aria-live="polite">0 selected</span>
     </form></details>`;
   const grid=`<div class="grid" id="lib-grid">${items.map((g,i)=>`<div>
-    ${g.tag_id?`<label data-lib-tag-choice hidden><input type="checkbox" value="${i}" aria-label="Select ${esc(g.name)}"> Select</label>`:''}
+    ${g.tag_id?`<label data-lib-tag-choice hidden><input type="checkbox" value="${i}" aria-label="Select ${esc(gameLabel(g))}"> Select</label>`:''}
     <div class="tile"
-      data-shelf="${i}" role="button" tabindex="0" aria-label="${esc(g.name)} · ${esc(g.platform||'')}" style="cursor:pointer" title="Open game details and notes">
+      data-shelf="${i}" role="button" tabindex="0" aria-label="${esc(gameLabel(g))} · ${esc(g.platform_label||g.platform||'')}" style="cursor:pointer" title="Open game details and notes">
     <div class="art" style="background-image:url('${esc(g.cover||'')}')"></div>
-    <div class="nm">${esc(g.name)}</div>
-    <div class="pf">${esc(g.platform||'')}${(g.also_on||[]).length?` <span class="pill" title="Also in your library on ${esc(g.also_on.join(', '))}">+${g.also_on.length}</span>`:''}</div>${mark(g)}
+    <div class="nm">${esc(gameLabel(g))}</div>
+    <div class="pf">${esc(g.platform_label||g.platform||'')}${(g.discs||[]).length?` <span class="pill" title="${g.discs.length} disc files, listed on the game page">${g.discs.length} discs</span>`:''}${(g.also_on||[]).length?` <span class="pill" title="Also in your library on ${esc(g.also_on.join(', '))}">+${g.also_on.length}</span>`:''}</div>${mark(g)}
     ${(g.tags||[]).map(tag=>`<span class="pill">${esc(tag)}</span>`).join('')}</div></div>`).join('')}</div>`;
   const more=LIB.offset+items.length<d.total
     ?`<div class="row" style="justify-content:center;margin:16px 0">
@@ -4300,6 +5052,7 @@ RENDER.library=async()=>{
           <b style="margin-left:8px;font-size:16px">${esc(g.title)}</b>
           ${g.platform?`<span class="pill" style="margin-left:6px">${esc(g.platform)}</span>`:''}
           <span class="help" style="margin-left:8px">(${r.candidates_count} eligible)</span>
+          <span id="roulette-compat" style="margin-left:6px"></span>
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
           <select id="roulette-status" aria-label="Play status" style="padding:4px 8px">${opts}</select>
@@ -4308,17 +5061,73 @@ RENDER.library=async()=>{
           <button class="btn" id="roulette-again">Spin Again</button>
         </div>
       </div></div>`;
+    if(pi.is_pc){
+      const slot=box.querySelector('#roulette-compat');
+      const cq=new URLSearchParams({title:g.title||'',platform:g.platform||'',live:'1'});
+      j('/api/v1/pc-intel?'+cq).then(ci=>{
+        if(!current()||!slot||!slot.isConnected||!ci)return;
+        slot.innerHTML=pcCompatBadgesHtml(ci);
+      }).catch(()=>{});
+    }
     const sel=box.querySelector('#roulette-status');
     if(sel) sel.onchange=async()=>{
-      await j('/api/v1/backlog',{method:'POST',headers:{'content-type':'application/json'},
-        body:JSON.stringify({game_key:g.game_key,title:g.title,platform:g.platform,status:sel.value})}).catch(()=>{});
-      toast('Saved status: '+sel.value);
+      await outcome(j('/api/v1/backlog',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({game_key:g.game_key,title:g.title,platform:g.platform,status:sel.value})}),
+        'Saved status: '+sel.value,'Could not save the status');
     };
     const again=box.querySelector('#roulette-again');
     if(again) again.onclick=spinRoulette;
   };
   const rBtn=p.querySelector('#lib-roulette');
   if(rBtn) rBtn.onclick=spinRoulette;
+  let insightsReqId=0;
+  const iBtn=p.querySelector('#lib-insights');
+  if(iBtn) iBtn.onclick=async()=>{
+    const box=p.querySelector('#lib-insights-box');
+    if(!box)return;
+    if(box.dataset.open==='1'){insightsReqId++;box.innerHTML='';box.dataset.open='0';return;}
+    const reqId=++insightsReqId;
+    box.dataset.open='1';
+    box.innerHTML='<div class="card"><p class="help">Loading backlog insights…</p></div>';
+    const r=await j('/api/v1/backlog/insights?limit=6').catch(()=>null);
+    if(!current()||!box.isConnected||box.dataset.open!=='1'||reqId!==insightsReqId)return;
+    if(!r||!r.ok){box.innerHTML='<div class="card"><p class="help">Could not load backlog insights.</p></div>';return;}
+    const fmtM=m=>m>=60?`${Math.floor(m/60)}h ${m%60}m`:`${m}m`;
+    const bd=Array.isArray(r.monthly_burndown)?r.monthly_burndown:[];
+    const maxAct=Math.max(1,...bd.map(x=>Math.max(x.completed||0,Math.ceil((x.minutes||0)/60))));
+    const bars=bd.map(x=>{
+      const units=Math.max(x.completed||0,Math.ceil((x.minutes||0)/60));
+      const pct=Math.max(8,Math.round((units/maxAct)*100));
+      return `<div style="flex:1;min-width:60px;text-align:center" title="${esc(x.month)}: ${x.completed} completed · ${fmtM(x.minutes||0)} played">
+        <div style="height:44px;display:flex;align-items:flex-end;justify-content:center">
+          <div style="width:60%;height:${pct}%;background:var(--accent);border-radius:4px 4px 0 0;opacity:${units?1:0.25}"></div>
+        </div>
+        <div class="help" style="font-size:11px;margin-top:4px">${esc(x.month.slice(5))}</div>
+        <div class="help" style="font-size:11px">${x.completed}✓ · ${fmtM(x.minutes||0)}</div>
+      </div>`;
+    }).join('');
+    const recs=Array.isArray(r.recommended_next)?r.recommended_next:[];
+    const recHtml=recs.length
+      ?`<div style="margin-top:10px"><div class="help" style="margin-bottom:6px"><b>Recommended next from your unplayed library</b></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">${recs.map(g=>`<a class="btn ghost" style="padding:4px 10px;font-size:12px" href="${esc(gameHref(g.platform,g.id,g.title,g.source||'',g.library_id||''))}" title="${esc(g.reason||'')}">
+          ${esc(g.title)} <span class="help" style="margin-left:4px">${esc(g.platform||'')} · ${esc(g.reason||'')}</span></a>`).join('')}</div></div>`
+      :'';
+    box.innerHTML=`<div class="card" style="border-color:var(--accent)">
+      <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <div><span class="pill" style="background:var(--accent);color:#fff">Backlog Insights</span>
+          <span class="help" style="margin-left:8px">${r.completed_total} / ${r.tracked_total} completed (${r.completion_pct}%)
+          ${r.average_rating?` · ★ ${r.average_rating} avg`:''}
+          · 7d: ${fmtM(r.minutes_7d||0)} (${r.sessions_7d||0} sessions)
+          · 30d: ${fmtM(r.minutes_30d||0)}
+          ${r.streak_days?` · 🔥 ${r.streak_days}d streak`:''}</span></div>
+        <button class="btn ghost" id="lib-insights-close" style="padding:2px 8px;font-size:12px">Hide</button>
+      </div>
+      <div class="row" style="gap:8px;align-items:flex-end">${bars}</div>
+      ${recHtml}
+    </div>`;
+    const closeBtn=box.querySelector('#lib-insights-close');
+    if(closeBtn) closeBtn.onclick=()=>{insightsReqId++;box.innerHTML='';box.dataset.open='0';};
+  };
   document.querySelectorAll('[data-shelf]').forEach(t=>{
     const open=()=>{const g=items[Number(t.dataset.shelf)];go(gameHref(g.platform_slug||g.platform,g.id,g.name,g.source||"",g.library_id||"").slice(1));};
     t.onclick=open;t.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
@@ -4417,6 +5226,11 @@ function shelfEditor(g, meta){
     <div class="field"><label>Notes</label>
       <textarea data-f="notes" rows="4"
         style="width:100%;resize:vertical">${esc(meta.notes||'')}</textarea></div>
+    <div class="field"><label for="sh-titles">Additional titles</label>
+      <textarea data-f="additional_titles" id="sh-titles" rows="2" maxlength="2100"
+        style="width:100%;resize:vertical">${esc((meta.additional_titles||[]).join('\n'))}</textarea>
+      <p class="help">One per line. Other names this game is released under, such as a localized title. Searches and release matching try them too.</p>
+      ${((meta.identity||{}).alternative_titles||[]).length?`<p class="help" data-no-i18n>${esc(((meta.identity||{}).alternative_titles||[]).slice(0,8).map(a=>a.name+(a.region?' ('+a.region+')':'')).join(' · '))}</p>`:''}</div>
     <details id="sh-nfo"><summary>Release notes (NFO)</summary>
       <p class="help" id="sh-nfo-status">Open to read a same-name NFO beside this local game.</p>
       <pre id="sh-nfo-text" style="white-space:pre;overflow:auto;max-height:360px"></pre></details>
@@ -4448,12 +5262,18 @@ function shelfEditor(g, meta){
     const r=await j('/api/v1/game/meta',{method:'POST',
       headers:{'content-type':'application/json'},
       body:JSON.stringify({platform:g.platform||'',game:g.name,
-        status:f.status,rating:Number(f.rating)||0,notes:f.notes})});
+        status:f.status,rating:Number(f.rating)||0,notes:f.notes,
+        additional_titles:String(f.additional_titles||'').split('\n').map(t=>t.trim()).filter(Boolean)})});
     closeModal();
     if(r.error)toastAppMessage(r.error);else toastLabel('ui.saved.b5c120b316'); if(!r.error) go('library');
   };
 }
 
+// The Find games search a game page was opened from, so leaving that page can
+// put it back: {q, platform, d, scroll, spec, shown}. `spec` is the game's
+// route and `shown` the last page version that belonged to this search; going
+// anywhere else breaks the run, and the search is forgotten.
+let ADD_SEARCH=null;
 RENDER.add=async()=>{
   const version=pageVersion;
   const current=()=>version===pageVersion&&activePage==='add';
@@ -4519,21 +5339,43 @@ RENDER.add=async()=>{
     toast(r.ok?'Saved to wishlist; automatic searches are off':r.error||'Could not save');refreshCounts();
   };
   let catalogRequest=0;
+  const lookupURL=(q,platform)=>'/api/v1/lookup?q='+encodeURIComponent(q)+'&platform='+encodeURIComponent(platform);
+  const drawCatalog=(d,q,platform)=>{
+    const out=$('#g-out');
+    out.innerHTML=(d.items||[]).map((g,i)=>`<div class="card"><h3>${esc(g.title)} ${g.year?esc(g.year):''}</h3><p class="help">${esc(g.summary||'')}</p><div class="row">${g.options.map(o=>`<button class="btn ghost" data-catalog="${i}" data-platform="${esc(o.slug)}">${esc(o.name)}${o.state?' · '+esc(o.state):''}</button>`).join('')}</div></div>`).join('')||'<p class="help">No matching games. Try a shorter title or add the exact title yourself.</p>';
+    out.querySelectorAll('[data-catalog]').forEach(b=>b.onclick=()=>{
+      const spec=gameHref(b.dataset.platform,'',d.items[Number(b.dataset.catalog)].title).slice(1);
+      ADD_SEARCH={q,platform,d,scroll:window.scrollY,spec,shown:version};
+      window.scrollTo(0,0);
+      go(spec);
+    });
+  };
   $('#g-catalog').onclick=async()=>{
     const q=$('#g-name').value.trim(),platform=$('#g-plat').value;
     if(q.length<2){toast('Enter at least two characters');return;}
     const request=++catalogRequest, out=$('#g-out');
     out.textContent='Finding games…';
-    const d=await j('/api/v1/lookup?q='+encodeURIComponent(q)+'&platform='+encodeURIComponent(platform)).catch(()=>({error:'Game search failed'}));
+    const d=await j(lookupURL(q,platform)).catch(()=>({error:'Game search failed'}));
     if(!current()||request!==catalogRequest)return;
     if(d.configured===false){out.innerHTML='<p class="help">Connect IGDB in <a href="#metadata">Metadata</a> to find games by name. You can still enter an exact title and request it or save it to your wishlist.</p>';return;}
     if(d.error){out.textContent=d.error;return;}
-    out.innerHTML=(d.items||[]).map((g,i)=>`<div class="card"><h3>${esc(g.title)} ${g.year?esc(g.year):''}</h3><p class="help">${esc(g.summary||'')}</p><div class="row">${g.options.map(o=>`<button class="btn ghost" data-catalog="${i}" data-platform="${esc(o.slug)}">${esc(o.name)}${o.state?' · '+esc(o.state):''}</button>`).join('')}</div></div>`).join('')||'<p class="help">No matching games. Try a shorter title or add the exact title yourself.</p>';
-    out.querySelectorAll('[data-catalog]').forEach(b=>b.onclick=()=>{
-      const g=d.items[Number(b.dataset.catalog)];
-      go(gameHref(b.dataset.platform,'',g.title).slice(1));
-    });
+    drawCatalog(d,q,platform);
   };
+  // Coming straight back from a game this search opened, by the button or the
+  // browser's Back: show the same results at the same place, then refresh them
+  // so a game just added says so.
+  const back=ADD_SEARCH;
+  if(back&&back.shown===version-1){
+    back.shown=version;
+    $('#g-name').value=back.q;
+    $('#g-plat').value=back.platform;
+    $('#g-plat').dispatchEvent(new Event('change'));
+    drawCatalog(back.d,back.q,back.platform);
+    window.scrollTo(0,back.scroll);
+    const request=++catalogRequest;
+    const d=await j(lookupURL(back.q,back.platform)).catch(()=>null);
+    if(current()&&request===catalogRequest&&d?.items?.length)drawCatalog(d,back.q,back.platform);
+  }
 };
 
 // The offline classifier's read of a release, shown only when it is sure
@@ -4643,8 +5485,12 @@ RENDER.search=async()=>{
         + d.timings.map(t=>`${esc(t.source)}: ${(t.ms/1000).toFixed(1)}s${t.ms>=4000?' ⚠ slow':''}`).join(', ')
         + `)`
       : '';
+    const backoffNote=(d.backing_off&&d.backing_off.length)
+      ? ' Left out while backing off: '+d.backing_off.map(b=>`${esc(b.indexer)} (${Math.ceil(b.seconds/60)} min)`).join(', ')+'.'
+      : '';
     if(!d.items.length){
       $('#s-out').innerHTML='<div class="panel-note"><b>No releases returned'+(timingNote?' ('+timingNote.trim()+')':'')+'.</b>'
+        +(backoffNote?'<p>'+backoffNote.trim()+'</p>':'')
         +'<p>No download was started. Check the search source first:</p>'
         +'<ol><li>Open <a href="#indexers">Indexers</a>, enable your source and use its <b>Test</b> button. '
         +'For Prowlarr, check the indexer there too.</li>'
@@ -4674,9 +5520,15 @@ RENDER.search=async()=>{
         <td>${num(r.seeders)}</td>
         <td style="color:var(--dim)" lang="und" dir="auto">${esc(r.indexer||'—')}</td>
         <td style="color:var(--dim);font-size:12px">${r.reasons.map(searchReasonMarkup).join('<br>')}</td>
-        <td><div class="rowact">${r.grabbable
+        <td><div class="rowact">${r.play_url&&/^https:\/\//i.test(String(r.play_url))
+          ? `<a class="mini accent" href="${esc(r.play_url)}" target="_blank" rel="noopener noreferrer" title="Play instantly in browser">▶ Play Now</a>`
+          : ''}${r.grabbable
           ? `<button data-grab="${esc(r.id)}" data-plat="${esc(r.platform||'')}">Grab</button>`
-          : `<span style="color:var(--dim);font-size:12px">${esc(r.grab_refusal||'no link')}</span>`}</div></td>
+          : (r.protocol==='browser'&&r.info_url&&/^https:\/\//i.test(String(r.info_url))
+            ? `<a class="mini accent" href="${esc(r.info_url)}" target="_blank" rel="noopener noreferrer" title="Requires your browser session on this site">Open Download ↗</a>`
+            : `<span style="color:var(--dim);font-size:12px">${esc(r.grab_refusal||'no link')}</span>`)}${r.hub_slug&&(r.hub_source_id||/^https?:\/\//i.test(String(r.info_url||'')))
+          ? `<button class="mini ghost" data-hub-jd="${esc(r.hub_slug)}" data-sid="${esc(r.hub_source_id||'')}" data-title="${esc(r.title||'')}" data-plat="${esc(r.platform||'')}" data-url="${esc(r.info_url||'')}" title="Send safely through payload guard to JDownloader 2">JD2</button>`
+          : ''}</div></td>
         </tr>`;
     const bestBanner=best?`<div class="best-match">
       <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
@@ -4690,12 +5542,15 @@ RENDER.search=async()=>{
           <div style="font-weight:650;margin-top:6px;overflow-wrap:anywhere">${esc(best.title)}</div>
           <div class="help" style="margin:4px 0 0">${(best.reasons||[]).slice(0,3).map(esc).join(' · ')}</div>
         </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+        ${best.play_url&&String(best.play_url).startsWith('https://')?`<a class="btn ghost" href="${esc(best.play_url)}" target="_blank" rel="noopener noreferrer">▶ Play Now</a>`:''}
         ${best.grabbable?`<button class="btn" data-grab="${esc(best.id)}" data-plat="${esc(best.platform||'')}">Grab Best Match</button>`:''}
+        </div>
       </div>
     </div>`:'';
     $('#s-out').innerHTML=`
       <p class="help"><b>${d.found}</b> releases, <b>${d.accepted}</b> of them
-        acceptable${timingNote}. ${rejectedRows.length?'Rejected rows are folded below so you see clean, ready-to-grab matches first.':''}</p>
+        acceptable${timingNote}.${backoffNote} ${rejectedRows.length?'Rejected rows are folded below so you see clean, ready-to-grab matches first.':''}</p>
       ${bestBanner}
       ${acceptedRows.length?`<table><thead><tr><th>Score</th><th>Release</th><th>Size</th>
         <th>Seeders</th><th>Indexer</th><th>Why</th><th></th></tr></thead><tbody>
@@ -4724,6 +5579,29 @@ RENDER.search=async()=>{
       if(!r.ok) b.disabled=false;
       toast(r.ok?`Grabbed ${r.release}`:(r.error||'Could not grab that release'));
       refreshCounts();
+    });
+    document.querySelectorAll('[data-hub-jd]').forEach(b=>b.onclick=async()=>{
+      b.disabled=true; b.textContent='Sending…';
+      try{
+        const res=await j('/api/v1/hub/plugin/deliver',{method:'POST',
+          headers:{'content-type':'application/json'},
+          body:JSON.stringify({
+            slug:b.dataset.hubJd,
+            mode:'jdownloader',
+            item:{
+              source_id:b.dataset.sid||b.dataset.title,
+              title:b.dataset.title,
+              platform:($('#s-plat')&&$('#s-plat').value)||b.dataset.plat||'',
+              url:b.dataset.url||'',
+            },
+          })});
+        b.textContent=res.ok?'Sent JD2':'JD2';
+        if(!res.ok) b.disabled=false;
+        toast(res.ok?(res.detail||'Sent to JDownloader 2'):(res.error||'Could not send to JDownloader 2'));
+      }catch(e){
+        b.textContent='JD2'; b.disabled=false;
+        toast(e.message||'Could not send to JDownloader 2');
+      }
     });
   };
   const renderLinked=(l)=>{
@@ -4784,6 +5662,18 @@ RENDER.search=async()=>{
 
 
 /** Every library entry behind one game page, best first, with the reason. */
+// A library row's title: the identified game, else its name without a disc tag.
+function gameLabel(g){return g.identified_title||g.set_title||g.name;}
+// The discs of a multi-disc game, each opening its own file's page.
+function gameDiscsCard(d){
+  const discs=d.discs||[];
+  if(discs.length<2)return '';
+  return `<div class="card" id="game-discs"><h3>Discs</h3><table class="tbl"><tbody>${discs.map(x=>
+    `<tr${x.current?' aria-current="true"':''}><td>Disc ${esc(String(x.disc))}</td><td><code>${esc(x.file_name||x.name)}</code></td>
+     <td>${x.size_bytes==null?'':esc(fmtBytes(x.size_bytes))}</td>
+     <td>${x.current?'<span class="pill">Showing</span>':`<a class="mini" href="${esc(gameHref(d.platform,x.id,x.name,d.source,d.library_id))}">Open</a>`}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
 function gameVersionsCard(d){
   const v=d.versions||[];
   if(!v.length)return '';
@@ -5091,9 +5981,28 @@ function wireGamePatches(d,current){
     finally{if(current())controls.forEach(control=>control.disabled=false);}
   };
 }
+// Add a game to Wanted from its page. A search waits on every indexer, so the
+// buttons lock and `status` shows progress until the answer arrives.
+async function addWanted(body,buttons,status,current){
+  buttons.forEach(button=>button.disabled=true);
+  if(body.search)status.innerHTML='<span class="update-check-icon" data-state="checking" aria-hidden="true" style="display:inline-block;vertical-align:-2px;margin-right:6px"></span><span class="help">Searching indexers…</span>';
+  const result=await j('/api/v1/wanted/add',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify(body)}).catch(()=>({ok:false,error:body.search?
+      'ROMarr did not answer. The search may still be running.':'Could not save'}));
+  refreshCounts();if(!current())return;
+  const message=result.ok?(result.search?.ok?'Download started':body.search?'No release yet; monitoring is on':'Saved to wishlist'):result.error||'Could not save';
+  toast(message);
+  if(result.ok){go(ROUTE_SPEC);return;}
+  status.textContent=message;
+  buttons.forEach(button=>button.disabled=false);
+}
+const localDemandOrigin=()=>location.hostname==='127.0.0.1'&&location.protocol==='https:';
 RENDER.game=async()=>{
   const version=pageVersion,[slug,idOrTitle,source,libraryId,fallbackTitle]=ROUTE_ARGS;
   const current=()=>version===pageVersion&&activePage==='game';
+  const searched=ADD_SEARCH?.spec===ROUTE_SPEC&&ADD_SEARCH.shown===version-1;
+  if(searched)ADD_SEARCH.shown=version;
+  const back=searched?'<div class="row" style="margin-bottom:12px"><a class="btn ghost" id="game-back" href="#add">Back to search</a></div>':'';
   // Opening another version while a default is saving must not read the old one.
   if(GAME_PREF_SAVE)await GAME_PREF_SAVE.catch(()=>null);
   if(!current())return;
@@ -5107,26 +6016,28 @@ RENDER.game=async()=>{
   const d=await j('/api/v1/game/detail?'+query).catch(()=>null);
   if(!current())return;
   if(!d||(!d.title&&!d.recovery)){
-    $('#page').innerHTML=`<div class="card"><h2>Game unavailable</h2><p class="help">${esc(d?.error||'ROMarr could not load this game.')}</p>
+    $('#page').innerHTML=back+`<div class="card"><h2>Game unavailable</h2><p class="help">${esc(d?.error||'ROMarr could not load this game.')}</p>
       <div class="row"><button class="btn ghost" id="game-retry">Try again</button><a class="btn ghost" href="#library">Browse games</a></div></div>`;
     $('#game-retry').onclick=()=>go(ROUTE_SPEC);
     return;
   }
   const explicitLibrary=Boolean(!isTitle||libraryId||source);
   if(d.recovery&&explicitLibrary){
-    $('#page').innerHTML=gameRecoveryCard(d)+gameVersionsCard(d);
+    $('#page').innerHTML=back+gameRecoveryCard(d)+gameVersionsCard(d);
     $('#game-retry').onclick=()=>go(ROUTE_SPEC);
     wireVersionActions(d,current);
     return;
   }
   const w=d.wanted,it=d.item||{};
+  const label=it.identified_title||d.set_title||d.title;
   const cover=gameDetailURL(it.cover||d.identity?.cover_url,true);
   const details=[d.platform_name,it.year,...(it.genres||[])].filter(Boolean).map(esc).join(' · ');
   const offlineNote=(!explicitLibrary&&d.recovery&&Array.isArray(d.recovery.offline)&&d.recovery.offline.length)?d.recovery.message:'';
-  $('#page').innerHTML=`<div class="card"><h2>${esc(d.title)}</h2><p class="help">${details}</p>
-    ${cover?`<img src="${esc(cover)}" alt="${esc(d.title)} cover" referrerpolicy="no-referrer" width="120" loading="lazy" style="height:auto;max-width:100%">`:''}
+  $('#page').innerHTML=back+`<div class="card"><h2>${esc(label)}</h2><p class="help">${details}</p>
+    ${cover?`<img src="${esc(cover)}" alt="${esc(label)} cover" referrerpolicy="no-referrer" width="120" loading="lazy" style="height:auto;max-width:100%">`:''}
     <p class="help">${d.in_library?'In your library':w?(w.monitored?'Monitored':'Wishlist'):'Not added'}</p>
     <p class="help" id="game-ttb" hidden></p>
+    <div class="row" id="game-pc-compat" style="gap:6px;flex-wrap:wrap;margin:6px 0" hidden></div>
     ${d.retroachievements_check?'<div class="row"><button class="btn ghost" id="game-achievements">Check RetroAchievements</button><span class="help" role="status" id="game-achievements-result"></span></div>':''}
     ${d.title?`<div id="game-mods"><p class="help">Mods:
       <a href="https://www.nexusmods.com/search/?gsearch=${encodeURIComponent(d.title)}" target="_blank" rel="noopener noreferrer">Nexus Mods ↗</a> ·
@@ -5134,10 +6045,14 @@ RENDER.game=async()=>{
       <a href="https://www.moddb.com/mods?filter=t&kw=${encodeURIComponent(d.title)}" target="_blank" rel="noopener noreferrer">ModDB ↗</a></p></div>`:''}
     ${offlineNote?`<p class="help" role="status">${esc(offlineNote)}</p>`:''}
     ${d.link_notice?`<p class="help" role="status" id="game-link-notice">${esc(d.link_notice)}</p>`:''}
-    <div class="row">${d.romm_url?`<a class="btn" id="game-romm" target="_blank" rel="noopener noreferrer">Open in RomM</a>`:''}
+    <div class="row">${d.romm_url?`<a class="btn" id="game-romm" target="_blank" rel="noopener noreferrer">Open in RomM</a>
+      <button type="button" class="btn ghost" id="game-argosy">Argosy Launcher setup</button>`:''}
+    <span id="game-romm-demand" hidden><button type="button" class="btn" title="Downloads a temporary copy before launching the configured emulator">On-Demand: Download &amp; Play</button>
+      <span class="help" role="status"></span></span>
     ${!d.in_library?'<button class="btn" id="game-add">Monitor and search now</button><button class="btn ghost" id="game-wish">Save to wishlist</button>':''}
     ${w?`<button class="btn ghost" id="game-monitor" aria-pressed="${w.monitored}">${w.monitored?'Pause monitoring':'Resume monitoring'}</button>`:''}
-    <button class="btn ghost" id="game-search">Interactive search</button><button class="btn ghost" id="game-notes">Status, rating and notes</button></div>
+    <button class="btn ghost" id="game-search">Interactive search</button><button class="btn ghost" id="game-notes">Status, rating and notes</button>
+    ${!d.in_library?'<span class="help" role="status" id="game-add-status"></span>':''}</div>
     <p class="help">${esc(it.summary||d.identity?.summary||'')}</p>
     ${metadataCredit(d.identity)}</div>
     ${d.tag_id?`<section class="card" id="game-tags" aria-labelledby="game-tags-title">
@@ -5147,6 +6062,7 @@ RENDER.game=async()=>{
       </form></section>`:''}
     ${d.rom_id?`<details class="card adv" id="game-manual-panel"><summary>Manual</summary>
       <div id="game-manual-content"><p class="help">Loading manual…</p></div></details>`:''}
+    ${gameDiscsCard(d)}
     ${gameVersionsCard(d)}
     ${gameOtherPlatformsCard(d)}
     ${gamePatchCard(d)}
@@ -5160,7 +6076,57 @@ RENDER.game=async()=>{
   wireGamePatches(d,current);
   if(d.title)gameJournal(d,current);
   if(d.title)gameTimeToBeat(d,current);
+  if(d.title)gamePcCompat(d,current);
   if(d.title)gameTrendingMods(d,current);
+  const argosy=$('#game-argosy');
+  if(argosy)argosy.onclick=()=>{
+    window._portalTab='fleet'; window._fleetDeviceId='argosy'; go('portal');
+  };
+  const demandBox=$('#game-romm-demand');
+  if(demandBox&&localDemandOrigin()&&d.library_id&&it.id){
+    const chosen={game_id:String(it.id),library_id:String(d.library_id)};
+    const base='/api/v1/systems/romm-on-demand';
+    const poll=base+'?'+new URLSearchParams(chosen);
+    const button=demandBox.querySelector('button'), status=demandBox.querySelector('[role=status]');
+    let job='';
+    const check=()=>fetch(poll+(job?'&job_id='+encodeURIComponent(job):''),{credentials:'same-origin',cache:'no-store'})
+      .then(r=>r.ok?r.json():null).catch(()=>null);
+    check().then(availability=>{
+      if(!current()||!availability)return;
+      demandBox.hidden=false;
+      button.disabled=availability.state==='active';
+      job=button.disabled?availability.job_id||'':'';
+      if(button.disabled)status.textContent='A local game is preparing or running.';
+      const wait=async()=>{
+        if(!current())return;
+        const result=await check();
+        if(!current())return;
+        if(result?.state==='active'){setTimeout(wait,2500);return;}
+        button.disabled=false;
+        job='';
+        status.textContent=result?.state==='finished'?'Local game closed.':
+          'Could not play this game. Check the local RomM and emulator setup.';
+      };
+      if(button.disabled)setTimeout(wait,2500);
+      button.onclick=async()=>{
+        button.disabled=true;
+        status.textContent='Preparing the game on this computer…';
+        const result=await fetch(base,{method:'POST',credentials:'same-origin',headers:{
+          'Content-Type':'application/json','X-ROMarr-Request':'1'},body:JSON.stringify(chosen)})
+          .catch(()=>null);
+        if(!current())return;
+        if(!result?.ok){
+          button.disabled=false;
+          status.textContent='Local play could not start. Try again when no other game is running.';
+          return;
+        }
+        const accepted=await result.json().catch(()=>null);
+        if(!current())return;
+        job=accepted?.job_id||'';
+        setTimeout(wait,2500);
+      };
+    });
+  }
   const achievementButton=$('#game-achievements');
   if(achievementButton)achievementButton.onclick=async()=>{
     achievementButton.disabled=true;
@@ -5191,17 +6157,14 @@ RENDER.game=async()=>{
   if(romm){const url=gameDetailURL(d.romm_url);if(url)romm.href=url;else romm.remove();}
   $('#game-notes').onclick=()=>shelfEditor({name:d.title,platform:it.platform||d.platform},d.meta||{});
   $('#game-search').onclick=()=>{go('search');$('#s-name').value=d.title;$('#s-plat').value=d.platform;$('#s-plat').dispatchEvent(new Event('change'));$('#s-go').click();};
-  const save=async(monitored,search)=>{
-    const r=await j('/api/v1/wanted/add',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({game:d.title,platform:d.platform,monitored,search})});
-    refreshCounts();if(!current())return;
-    toast(r.ok?(r.search?.ok?'Download started':search?'No release yet; monitoring is on':'Saved to wishlist'):r.error||'Could not save');
-    go(ROUTE_SPEC);
-  };
+  const save=(monitored,search)=>addWanted({game:d.title,platform:d.platform,monitored,search},
+    [$('#game-add'),$('#game-wish')],$('#game-add-status'),current);
   $('#game-add')?.addEventListener('click',()=>save(true,true));
   $('#game-wish')?.addEventListener('click',()=>save(false,false));
   $('#game-monitor')?.addEventListener('click',async()=>{
-    const r=await j('/api/v1/wanted/monitor',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({game:d.title,platform:d.platform,monitored:!w.monitored})});
-    if(current()&&r.ok)go(ROUTE_SPEC);
+    const r=await outcome(j('/api/v1/wanted/monitor',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({game:d.title,platform:d.platform,monitored:!w.monitored})}),
+      w.monitored?'Monitoring paused':'Monitoring resumed','Could not change monitoring');
+    if(current()&&r)go(ROUTE_SPEC);
   });
 };
 // The same game on other platforms (Gamarr's "add another platform of an
@@ -5221,17 +6184,15 @@ function gameOtherPlatformsCard(d){
       <label class="help" for="game-other-plat" style="margin:0">Add on</label>
       <select id="game-other-plat">${choices.map(p=>`<option value="${esc(p.slug)}">${esc(p.name)}</option>`).join('')}</select>
       <button class="btn ghost" id="game-other-add">Monitor and search</button>
-      <button class="btn ghost" id="game-other-wish">Save to wishlist</button></div>`:''}</div>`;
+      <button class="btn ghost" id="game-other-wish">Save to wishlist</button>
+      <span class="help" role="status" id="game-other-status"></span></div>`:''}</div>`;
 }
 function wireOtherPlatforms(d,current){
-  const add=async(monitored,search)=>{
-    const platform=$('#game-other-plat')?.value;
+  const add=(monitored,search)=>{
+    const select=$('#game-other-plat'), platform=select?.value;
     if(!platform)return;
-    const r=await j('/api/v1/wanted/add',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({game:d.title,platform,monitored,search})}).catch(()=>({ok:false}));
-    refreshCounts();if(!current())return;
-    toast(r.ok?(r.search?.ok?'Download started':search?'No release yet; monitoring is on':'Saved to wishlist'):r.error||'Could not save');
-    if(r.ok)go(ROUTE_SPEC);
+    return addWanted({game:d.title,platform,monitored,search},
+      [select,$('#game-other-add'),$('#game-other-wish')],$('#game-other-status'),current);
   };
   $('#game-other-add')?.addEventListener('click',()=>add(true,true));
   $('#game-other-wish')?.addEventListener('click',()=>add(false,false));
@@ -5247,6 +6208,40 @@ async function gameTimeToBeat(d,current){
     .filter(([,s])=>s).map(([l,s])=>`${l} ${h(s)}`);
   if(!parts.length)return;
   el.textContent=`Time to beat: ${parts.join(' · ')} (IGDB${r.count?`, ${r.count} players`:''})`;
+  el.hidden=false;
+}
+const PC_COMPAT_SLUGS=new Set(['pc','win','windows','dos','ms-dos','linux','mac','macos','steam']);
+function pcCompatBadgesHtml(r){
+  if(!r||!r.is_pc)return '';
+  const bits=[];
+  const deck=String(r.steam_deck_status||'').toLowerCase();
+  if(deck==='verified')bits.push('<span class="pill" style="background:#1f7a3e;color:#fff">Steam Deck: Verified</span>');
+  else if(deck==='playable')bits.push('<span class="pill" style="background:#9a6700;color:#fff">Steam Deck: Playable</span>');
+  else if(deck==='unsupported')bits.push('<span class="pill" style="background:#8b2635;color:#fff">Steam Deck: Unsupported</span>');
+  const tier=String(r.protondb_tier||'').toLowerCase();
+  const tierColors={native:'#2b7a78',platinum:'#4c8bf5',gold:'#b58900',silver:'#6c757d',bronze:'#a65e2e',borked:'#8b2635'};
+  if(tier&&tier!=='pending'&&tierColors[tier]){
+    const lbl=tier.charAt(0).toUpperCase()+tier.slice(1);
+    const rep=r.protondb_reports?` (${r.protondb_reports})`:'';
+    bits.push(`<span class="pill" style="background:${tierColors[tier]};color:#fff">ProtonDB: ${esc(lbl)}${esc(rep)}</span>`);
+  }
+  return bits.join(' ');
+}
+async function gamePcCompat(d,current){
+  const plat=String(d.platform||'').toLowerCase();
+  const el=$('#game-pc-compat');
+  if(!el||!PC_COMPAT_SLUGS.has(plat))return;
+  const q=new URLSearchParams({title:d.title||'',platform:plat,live:'1'});
+  const r=await j('/api/v1/pc-intel?'+q).catch(()=>null);
+  if(!current()||!el||!r||!r.is_pc)return;
+  const badges=pcCompatBadgesHtml(r);
+  const links=[];
+  if(r.protondb_url&&r.protondb_url.startsWith('https://'))
+    links.push(`<a class="btn ghost" style="padding:2px 8px;font-size:12px" href="${esc(r.protondb_url)}" target="_blank" rel="noopener noreferrer">ProtonDB ↗</a>`);
+  if(r.pcgamingwiki_url&&r.pcgamingwiki_url.startsWith('https://'))
+    links.push(`<a class="btn ghost" style="padding:2px 8px;font-size:12px" href="${esc(r.pcgamingwiki_url)}" target="_blank" rel="noopener noreferrer">PCGamingWiki ↗</a>`);
+  if(!badges&&!links.length)return;
+  el.innerHTML=badges+(links.length?` ${links.join(' ')}`:'');
   el.hidden=false;
 }
 // Nexus Mods' trending mods for the game, after the page, when the user set
@@ -5337,19 +6332,31 @@ RENDER.missing=async()=>{
   const version=pageVersion;
   const all=await j('/api/v1/wanted/missing');
   if(version!==pageVersion||activePage!=='missing')return;
+  const nFailed=all.items.filter(w=>w.monitored!==false&&w.attempts>0).length;
   const nMon=all.items.filter(w=>w.monitored!==false).length, nWish=all.items.length-nMon;
   const d={items:all.items.filter(w=>MISSING_VIEW==='all'||(MISSING_VIEW==='wishlist')===(w.monitored===false))};
   const seg=(k,l,n)=>`<button class="btn ${MISSING_VIEW===k?'':'ghost'}" data-mview="${k}" style="padding:4px 12px;font-size:12.5px">${l} ${n}</button>`;
   $('#page').innerHTML=`<div class="row" style="margin-bottom:10px">
       ${seg('all','All',all.items.length)}${seg('monitored','Monitored',nMon)}${seg('wishlist','Wishlist',nWish)}
-      <span class="help" style="margin:0">Wishlist = on your list but not monitored, so ROMarr never searches for it.</span></div>
-    <div class="row" style="margin-bottom:14px">
-      <button class="btn" id="w-all">Search All</button>
+      <span class="help" style="margin:0">${esc(t('Wishlist = on your list but not monitored, so ROMarr never searches for it.'))}</span></div>
+    <div class="row" style="margin-bottom:14px;flex-wrap:wrap;gap:8px">
+      <button class="btn" id="w-all" data-bulkstart>Search All</button>
+      ${nFailed?`<button class="btn ghost" id="w-failed" data-bulkstart title="Search again for every monitored game with a failed attempt, one at a time">Search ${nFailed} failed</button>`:''}
       <span style="color:var(--dim);font-size:12.5px">
-        ${d.items.length} game(s) requested but not yet imported</span></div>
-    ${d.items.length?`<div class="tablewrap"><table><thead><tr><th>Game</th><th>Platform</th>
+        ${d.items.length} game(s) requested but not yet imported</span>
+      <span id="w-bulk" style="display:none;align-items:center;gap:8px;margin-left:auto">
+        <span id="w-bulk-count" style="color:var(--dim);font-size:12.5px"></span>
+        <button class="btn ghost" id="w-bulk-search" data-bulkstart>Search selected</button>
+        <button class="btn ghost" id="w-bulk-drop" style="border-color:var(--err,#e5534b);color:var(--err,#e5534b)">Remove selected</button>
+        <button class="btn ghost" id="w-bulk-clear">Clear</button>
+      </span></div><div id="bulk-search"></div>
+    ${d.items.length?`<div class="tablewrap"><table><thead><tr>
+      <th style="width:28px"><input type="checkbox" id="w-sel-all" aria-label="Select all visible"></th>
+      <th>Game</th><th>Platform</th>
       <th>Monitored</th><th>Group</th><th>Added</th><th>Attempts</th><th>Last error</th><th></th></tr></thead><tbody>
-      ${d.items.map(w=>`<tr${w.monitored===false?' style="opacity:.62"':''}><td><a href="${esc(gameHref(w.platform,'',w.game))}">${esc(w.game)}</a></td><td>${esc(w.platform||'—')}</td>
+      ${d.items.map((w,i)=>`<tr${w.monitored===false?' style="opacity:.62"':''}>
+        <td><input type="checkbox" class="w-sel" data-idx="${i}" data-game="${esc(w.game)}" data-platform="${esc(w.platform)}" aria-label="Select ${esc(w.game)}"></td>
+        <td><a href="${esc(gameHref(w.platform,'',w.game))}">${esc(w.game)}</a></td><td>${esc(w.platform||'—')}</td>
         <td><button class="mini" data-mon-game="${esc(w.game)}" data-mon-platform="${esc(w.platform)}"
           data-mon="${w.monitored===false?'0':'1'}" aria-pressed="${w.monitored!==false}"
           title="Monitored games are searched by the sweep and watched in RSS">${w.monitored===false?'Off':'On'}</button></td>
@@ -5365,13 +6372,85 @@ RENDER.missing=async()=>{
           >Remove</button></td></tr>`).join('')}
       </tbody></table></div>`:'<div class="empty">Nothing missing.</div>'}`;
   $('#page').querySelectorAll('[data-mview]').forEach(x=>x.onclick=()=>{MISSING_VIEW=x.dataset.mview; go('missing');});
-  const b=$('#w-all'); if(b) b.onclick=async()=>{
-    b.disabled=true; b.dataset.i18n='Searching…'; applyTranslatedLabel(b,readInterfaceLanguage());
-    const r=await j('/api/v1/command',{method:'POST',
-      headers:{'content-type':'application/json'},
-      body:JSON.stringify({name:'MissingGameSearch'})});
+  const selBoxes=[...$('#page').querySelectorAll('input.w-sel')];
+  const selAll=$('#w-sel-all'), bulkBar=$('#w-bulk'), bulkCount=$('#w-bulk-count'),
+        bulkDrop=$('#w-bulk-drop'), bulkClear=$('#w-bulk-clear');
+  let lastSelIdx=null;
+  const syncSel=()=>{
+    const checked=selBoxes.filter(cb=>cb.checked);
+    const n=checked.length;
+    if(selAll){
+      selAll.checked=selBoxes.length>0&&n===selBoxes.length;
+      selAll.indeterminate=n>0&&n<selBoxes.length;
+    }
+    if(bulkBar) bulkBar.style.display=n?'inline-flex':'none';
+    if(bulkCount) bulkCount.textContent=`${n} selected`;
+    if(bulkDrop) bulkDrop.textContent=`Remove selected (${n})`;
+  };
+  if(selAll) selAll.onchange=()=>{
+    const v=selAll.checked;
+    selBoxes.forEach(cb=>{cb.checked=v;});
+    lastSelIdx=null;
+    syncSel();
+  };
+  selBoxes.forEach(cb=>{
+    cb.onclick=e=>{
+      const idx=Number(cb.dataset.idx);
+      if(e.shiftKey&&lastSelIdx!==null&&!Number.isNaN(idx)){
+        const lo=Math.min(lastSelIdx,idx), hi=Math.max(lastSelIdx,idx);
+        const state=cb.checked;
+        for(let k=lo;k<=hi;k++) if(selBoxes[k]) selBoxes[k].checked=state;
+      }
+      lastSelIdx=idx;
+      syncSel();
+    };
+  });
+  if(bulkClear) bulkClear.onclick=()=>{
+    selBoxes.forEach(cb=>{cb.checked=false;});
+    lastSelIdx=null;
+    syncSel();
+  };
+  const searchFailed=$('#w-failed'), searchPicked=$('#w-bulk-search');
+  if(searchFailed) searchFailed.onclick=()=>startBulkSearch('missing',{scope:'wanted-failed'});
+  if(searchPicked) searchPicked.onclick=()=>{
+    const items=selBoxes.filter(cb=>cb.checked).map(cb=>({game:cb.dataset.game,platform:cb.dataset.platform||''}));
+    if(!items.length) return;
+    const picked=selBoxes.filter(cb=>cb.checked);
+    // Kept until ROMarr takes the job, so a refusal costs nobody their ticks.
+    return startBulkSearch('missing',{scope:'wanted-selected',items},()=>{
+      picked.forEach(cb=>{cb.checked=false;}); lastSelIdx=null; syncSel();
+    });
+  };
+  if(typeof showBulkSearch==='function') showBulkSearch('missing');
+  if(bulkDrop) bulkDrop.onclick=async()=>{
+    const picked=selBoxes.filter(cb=>cb.checked);
+    if(!picked.length) return;
+    const scope=MISSING_VIEW==='wishlist'?'Wishlist':MISSING_VIEW==='monitored'?'Monitored':'Wanted';
+    if(!confirm(`Remove ${picked.length} selected game(s) from ${scope}?`)) return;
+    bulkDrop.disabled=true; bulkDrop.textContent='Removing…';
+    const items=picked.map(cb=>({game:cb.dataset.game,platform:cb.dataset.platform||''}));
+    let r=null;
+    try{
+      r=await j('/api/v1/wanted/missing/bulk-delete',{method:'POST',
+        headers:{'content-type':'application/json'},body:JSON.stringify({items})});
+    }catch(_err){
+      r=null;
+    }
     if(version!==pageVersion||activePage!=='missing')return;
-    toast(`Searched ${r.searched??0}, grabbed ${r.grabbed??0}`);
+    if(r&&r.ok){ toast(`Removed ${r.deleted??picked.length} game(s)`); go('missing'); refreshCounts(); }
+    else { bulkDrop.disabled=false; syncSel(); toast((r&&r.error)||'Could not remove selected items'); }
+  };
+  const b=$('#w-all'); if(b) b.onclick=async()=>{
+    // The bulk search's status must not enable this again while it runs.
+    b.disabled=true; b.dataset.pending='1'; b.textContent='Searching…';
+    let r;
+    try{
+      r=await j('/api/v1/command',{method:'POST',
+        headers:{'content-type':'application/json'},
+        body:JSON.stringify({name:'MissingGameSearch'})});
+    }finally{ delete b.dataset.pending; }
+    if(version!==pageVersion||activePage!=='missing')return;
+    toast(r.error||`Searched ${r.searched??0}, grabbed ${r.grabbed??0}`);
     go('missing'); refreshCounts();
   };
   $('#page').querySelectorAll('button[data-mon-game]').forEach(x=>x.onclick=async()=>{
@@ -5903,8 +6982,8 @@ function editList(item){
   if(document.querySelector('.modal'))return;
   const isNew=!item.id;
   const kind=item.type||'paste';
-  const types={paste:'Pasted list',url:'List at a URL',steam:'Steam library / wishlist',
-    gog:'GOG profile',xbox:'Xbox (OpenXBL)',psn:'PlayStation (NPSSO)',itchio:'itch.io purchases',
+  const types={paste:'Pasted list / CSV',url:'List at a URL (txt or CSV)',steam:'Steam library / wishlist',
+    gog:'GOG profile / wishlist',xbox:'Xbox (OpenXBL)',psn:'PlayStation (NPSSO)',itchio:'itch.io purchases',
     epic:'Epic Games',ea:'EA',battlenet:'Battle.net',humble:'Humble Bundle'};
   const m=document.createElement('div');
   m.className='modal';
@@ -5941,10 +7020,16 @@ function editList(item){
         </select></div>
       <p class="help">For owned games, set Game Details to Public and add your Web API key.
         Leave Default platform blank to keep the store library separate from Wanted.</p></div>
-    <div class="field" data-lt="gog" style="${item.type==='gog'?'':'display:none'}">
-      <label>GOG username</label>
-      <input type="text" data-f="gog_username" value="${esc(item.gog_username||'')}"
-        placeholder="a public gog.com profile name"></div>
+    <div data-lt="gog" style="${item.type==='gog'?'':'display:none'}">
+      <div class="field"><label>GOG username or user ID</label>
+        <input type="text" data-f="gog_username" value="${esc(item.gog_username||'')}"
+          placeholder="public gog.com username, profile URL, or numeric user ID"></div>
+      <div class="field"><label>Source</label>
+        <select data-f="gog_source">
+          <option value="owned"${item.gog_source!=='wishlist'?' selected':''}>Owned games</option>
+          <option value="wishlist"${item.gog_source==='wishlist'?' selected':''}>Public wishlist</option>
+        </select></div>
+      <p class="help">Set your GOG profile or wishlist to Public in GOG Account Settings.</p></div>
     <div data-lt="xbox" style="${item.type==='xbox'?'':'display:none'}">
       <div class="field"><label>OpenXBL API key</label>
         <input type="password" data-f="openxbl_key" autocomplete="new-password"
@@ -6321,7 +7406,11 @@ async function discoverPlatform(){
       saving.add(g.title); draw();
       const r=await j('/api/v1/wanted/add',{method:'POST',
         headers:{'content-type':'application/json'},
-        body:JSON.stringify({game:g.title,platform:DISC.platform,monitored:search,search})})
+        // The catalogue already named this game: send what it knows, so the
+        // import is filed under it rather than guessed from a release name.
+        body:JSON.stringify({game:g.title,platform:DISC.platform,monitored:search,search,
+          identity:{title:g.title,summary:g.summary||'',rating:g.rating||0,
+            genres:g.genres||[],source:g.source||''}})})
         .catch(()=>({ok:false,error:'Could not save'}));
       saving.delete(g.title);
       refreshCounts();
@@ -6699,15 +7788,18 @@ RENDER.peers=async()=>{
   }
 
   document.querySelectorAll('[data-pconfirm]').forEach(b=>b.onclick=async()=>{
-    await j('/api/v1/peer/confirm',{method:'POST',
+    const here=samePage();
+    await outcome(j('/api/v1/peer/confirm',{method:'POST',
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({peer_id:b.dataset.pconfirm})});
-    toastLabel('ui.confirmed.fe00b67b6d'); go('peers');
+      body:JSON.stringify({peer_id:b.dataset.pconfirm})}),'Confirmed');
+    if(here())go('peers');
   });
   document.querySelectorAll('[data-prevoke]').forEach(b=>b.onclick=async()=>{
-    if(!confirmMessage('ui.remove-this-friend-they-lose-access.6c1fc6cefa')) return;
-    await fetch('/api/v1/peer/'+b.dataset.prevoke,{method:'DELETE'});
-    toastLabel('ui.removed.4118fb4fed'); go('peers');
+    if(!confirm('Remove this friend? They lose access immediately and do '
+      +'not have to agree.')) return;
+    const here=samePage();
+    await outcome(j('/api/v1/peer/'+b.dataset.prevoke,{method:'DELETE'}),'Removed','Could not remove this friend');
+    if(here())go('peers');
   });
   document.querySelectorAll('[data-pedit]').forEach(b=>b.onclick=()=>
     sharingEditor(list[Number(b.dataset.pedit)]));
@@ -6867,20 +7959,20 @@ RENDER.peers=async()=>{
       try{await navigator.clipboard.writeText(btn.dataset.npCopyLink);toast('Invite link copied');}catch{toast(btn.dataset.npCopyLink);}
     });
     box.querySelectorAll('[data-np-copy-discord]').forEach(btn=>btn.onclick=async()=>{
-      try{await navigator.clipboard.writeText(btn.dataset.npCopyDiscord);toast('Discord card copied');}catch{toast('Copied');}
+      try{await navigator.clipboard.writeText(btn.dataset.npCopyDiscord);toast('Discord card copied');}catch{toast('Copy failed');}
     });
     box.querySelectorAll('[data-np-rsvp]').forEach(btn=>btn.onclick=async()=>{
-      await j('/api/v1/netplay/invites/'+encodeURIComponent(btn.dataset.npRsvp)+'/rsvp',{method:'POST',headers:{'content-type':'application/json'},
-        body:JSON.stringify({status:btn.dataset.npRsvpSt})}).catch(()=>null);
+      await outcome(j('/api/v1/netplay/invites/'+encodeURIComponent(btn.dataset.npRsvp)+'/rsvp',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({status:btn.dataset.npRsvpSt})}),'Reply saved');
       loadInvites();
     });
     box.querySelectorAll('[data-np-status]').forEach(btn=>btn.onclick=async()=>{
-      await j('/api/v1/netplay/invites/'+encodeURIComponent(btn.dataset.npStatus)+'/status',{method:'POST',headers:{'content-type':'application/json'},
-        body:JSON.stringify({status:btn.dataset.npSt})}).catch(()=>null);
+      await outcome(j('/api/v1/netplay/invites/'+encodeURIComponent(btn.dataset.npStatus)+'/status',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({status:btn.dataset.npSt})}),'Invite updated');
       loadInvites();
     });
     box.querySelectorAll('[data-np-del]').forEach(btn=>btn.onclick=async()=>{
-      await j('/api/v1/netplay/invites/'+encodeURIComponent(btn.dataset.npDel),{method:'DELETE'}).catch(()=>null);
+      await outcome(j('/api/v1/netplay/invites/'+encodeURIComponent(btn.dataset.npDel),{method:'DELETE'}),'Invite deleted');
       loadInvites();
     });
   };
@@ -7141,16 +8233,18 @@ async function refreshPeerTransfers(){
   const ref=$('#px-refresh'); if(ref) ref.onclick=refreshPeerTransfers;
   const call=$('#px-cancel-all');
   if(call) call.onclick=async()=>{
-    await j('/api/v1/friends/transfers/cancel',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({all:true})});
-    toast('Cancelled active P2P transfers'); refreshPeerTransfers();
+    await outcome(j('/api/v1/friends/transfers/cancel',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({all:true})}),
+      r=>r.cancelled?'Cancelling active P2P transfers':'No active transfer to cancel');
+    refreshPeerTransfers();
   };
   box.querySelectorAll('[data-pxretry]').forEach(b=>b.onclick=async()=>{
-    const r=await j('/api/v1/friends/transfers/retry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:b.dataset.pxretry})});
-    if(r&&r.error) toast(r.error);
+    await outcome(j('/api/v1/friends/transfers/retry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:b.dataset.pxretry})}),
+      'Transfer queued again');
     refreshPeerTransfers();
   });
   box.querySelectorAll('[data-pxcancel]').forEach(b=>b.onclick=async()=>{
-    await j('/api/v1/friends/transfers/cancel',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:b.dataset.pxcancel})});
+    await outcome(j('/api/v1/friends/transfers/cancel',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:b.dataset.pxcancel})}),
+      r=>r.cancelled?'Cancelling the transfer':'No active transfer to cancel');
     refreshPeerTransfers();
   });
   if(d.active>0) PEER_XFER_TIMER=setTimeout(refreshPeerTransfers,2000);
@@ -7867,14 +8961,27 @@ RENDER.portal=async()=>{
         const delBtn=$('#portal-edit-del');
         if(delBtn) delBtn.onclick=async()=>{
           if(!activeSrv.id) return;
-          await fetch('/api/v1/library/'+encodeURIComponent(activeSrv.id),{method:'DELETE'}).catch(()=>null);
+          if(!await outcome(j('/api/v1/library/'+encodeURIComponent(activeSrv.id),{method:'DELETE'}),
+            'Removed shell: '+activeSrv.name,'Could not remove '+activeSrv.name)){
+            // Already gone, or removed by a request whose answer was lost?
+            const left=await j('/api/v1/library/config').catch(()=>null);
+            if(!left?.items||left.items.some(l=>l.id===activeSrv.id))return;
+            toast('Removed shell: '+activeSrv.name);
+          }
+          if(!current()){
+            // Coming back must not reopen the address that was removed.
+            if(window._portalTargetUrl===activeSrv.url){
+              window._portalTargetUrl=window._portalTargetName='';
+              if(activePage==='portal')RENDER.portal();
+            }
+            return;
+          }
           const idx=servers.indexOf(activeSrv);
           if(idx>=0) servers.splice(idx,1);
           currentUrl=(servers[0]&&servers[0].url)||'';
           currentName=(servers[0]&&servers[0].name)||'Library Server';
           window._portalTargetUrl=currentUrl; window._portalTargetName=currentName;
           showEditShell=false;
-          toast('Removed shell: '+activeSrv.name);
           draw();
         };
       }
@@ -7947,6 +9054,7 @@ RENDER.portal=async()=>{
         const libPath=srv.path||libs.library_path||'/roms';
         $('#portal-status').innerHTML='<div class="panel-note">Building Igir 1G1R verification preview for <code>'+esc(libPath)+'</code>…</div>';
         const r=await fetch('/api/v1/hub/igir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input_dirs:[libPath],output_dir:libPath+'/{romm}',dry_run:true,preview_only:true})}).then(x=>x.json()).catch(()=>({}));
+        if(!r.command){$('#portal-status').innerHTML='<div class="panel-note panel-warn">'+esc(r.error||'Could not build the 1G1R preview.')+'</div>';return;}
         $('#portal-status').innerHTML='<div class="panel-note" style="border-left-color:var(--ok)"><b>Igir 1G1R Preview Command (changes nothing):</b><br><code>'+esc(r.command||'')+'</code></div>';
       };
     } else if(tab==='books'){
@@ -8228,7 +9336,17 @@ RENDER.portal=async()=>{
 // Chat Agent: provider setup and a streaming chat with ROMarr's own tools.
 // Replies stream as NDJSON; tool calls and their results render inline, and
 // actions that change something wait for the Confirm button here.
-let CHAT_BUSY=false;
+let CHAT_BUSY=false, CHAT_REVISION=0, CHAT_REFRESH_ASSISTANT=null;
+function chatSync(busy,source,version){
+  CHAT_BUSY=busy;
+  if(!busy) CHAT_REVISION++;
+  const send=$('#chat-send'), clear=$('#chat-clear');
+  if(send) send.disabled=busy;
+  if(clear) clear.disabled=busy;
+  if(!busy&&CHAT_REFRESH_ASSISTANT)
+    CHAT_REFRESH_ASSISTANT(source==='assistant'&&chatCurrent(version));
+  window.dispatchEvent(new CustomEvent('romarr:chat-sync',{detail:{busy,source}}));
+}
 const chatCurrent=v=>activePage==='assistant'&&pageVersion===v;
 const chatJson=s=>{try{return JSON.stringify(JSON.parse(s),null,2);}catch(_){return String(s||'');}};
 function chatToolHtml(name,args,result,ok){
@@ -8260,13 +9378,61 @@ function chatToolFailed(content){
     return !!(o&&typeof o==='object'&&(o.error||o.declined||o.cancelled));}
   catch(_){return /"(error|declined|cancelled)"\s*:\s*(true|"[^"])/.test(String(content||''));}
 }
-function chatRenderHistory(messages,pending,version){
-  const log=$('#chat-log'); if(!log) return; log.innerHTML='';
+
+const CHAT_FEATURE_PROMPTS=[
+  ['Plugins and ROM Hub','What ROM Hub plugins are installed or enabled here, if visible? Explain what the Plugins page can do without changing anything.'],
+  ['Library and imports','What can I do with Libraries and Manual Import? Explain where to preview an import without starting it.'],
+  ['Downloads and status','Where can I check download clients, the queue, and system health? Do not run any actions.']
+];
+function chatFeatureGuide(){
+  return '<details class="chat-feature-guide"><summary>Explore ROMarr features</summary>'
+    +'<p class="help">Choose a starter question, then review and send it yourself. Some details depend on what chat can read on this server.</p>'
+    +'<div class="cd-chips">'+CHAT_FEATURE_PROMPTS.map(([label],i)=>'<button type="button" class="btn ghost" data-chat-feature="'+i+'">'+label+'</button>').join('')+'</div>'
+    +'<p class="help"><a href="#hub">Plugins</a> · <a href="#libraries">Libraries</a> · <a href="#manualimport">Manual Import</a> · <a href="#status">System Status</a></p></details>';
+}
+function wireChatFeatureGuide(root,input){
+  if(!root||!input)return;
+  root.innerHTML=chatFeatureGuide();
+  root.querySelectorAll('[data-chat-feature]').forEach(button=>{
+    button.onclick=()=>{
+      const choice=CHAT_FEATURE_PROMPTS[Number(button.dataset.chatFeature)];
+      if(choice&&!input.value.trim())input.value=choice[1];
+      input.focus();
+    };
+  });
+}
+
+function chatRenderHistory(messages,pending,version,preserveErrors=false){
+  const log=$('#chat-log'); if(!log) return;
+  // Only the server's accepted-turn ID can associate a local warning
+  // with a saved prompt. Prompt text may be repeated or never saved.
+  const errors=new Map(), unmatched=[];
+  const detach=(row,nodes)=>nodes.forEach(error=>{
+    const label=document.createElement('b');
+    label.textContent='Earlier message failed: '+(row.firstChild?.textContent||'')+' ';
+    error.prepend(label); unmatched.push(error);
+  });
+  if(preserveErrors){
+    unmatched.push(...log.querySelectorAll(':scope > .chat-local-error'));
+    log.querySelectorAll('.chat-user').forEach(row=>{
+      const nodes=[...row.querySelectorAll('.chat-local-error')];
+      if(!nodes.length) return;
+      if(row.dataset.turnId) errors.set(row.dataset.turnId,{row,nodes});
+      else detach(row,nodes);
+    });
+  }
+  log.innerHTML='';
   const results={};
   messages.forEach(m=>{if(m.role==='tool')results[m.tool_call_id]=m;});
   messages.forEach(m=>{
-    if(m.role==='user') chatAppend(esc(m.content),'chat-user');
-    else if(m.role==='assistant'){
+    if(m.role==='user'){
+      const row=chatAppend(esc(m.content),'chat-user');
+      if(m.turn_id){
+        row.dataset.turnId=m.turn_id;
+        const match=errors.get(m.turn_id);
+        if(match){row.append(...match.nodes); errors.delete(m.turn_id);}
+      }
+    }else if(m.role==='assistant'){
       if(m.content) chatAppend(mdLite(m.content),'chat-bot chat-md');
       (m.tool_calls||[]).forEach(c=>{const r=results[c.id];
         chatAppend(chatToolHtml(c.name,c.arguments,r?r.content:undefined,r?!chatToolFailed(r.content):false),'chat-bot');});
@@ -8274,10 +9440,21 @@ function chatRenderHistory(messages,pending,version){
   });
   (pending||[]).forEach(ev=>chatConfirmCard(ev,version));
   if(!messages.length) chatAppend('<span class="help">Ask about your library: “what is missing from my SNES set?”, “find Chrono Trigger for snes”, “why was that release refused?”.</span>','chat-bot');
+  errors.forEach(({row,nodes})=>detach(row,nodes));
+  log.append(...unmatched);
+  log.scrollTop=log.scrollHeight;
 }
-async function chatSend(url,payload,version){
-  if(CHAT_BUSY) return; CHAT_BUSY=true;
-  const send=$('#chat-send'); if(send) send.disabled=true;
+function chatLocalError(message,turn){
+  const html=`<div class="panel-note panel-warn">${esc(message)}</div>`;
+  if(!turn){chatAppend('<b>Earlier chat action failed</b>'+html,'chat-bot chat-local-error');return;}
+  const error=document.createElement('div');
+  error.className='chat-local-error'; error.innerHTML=html;
+  turn.appendChild(error);
+  const log=$('#chat-log'); if(log) log.scrollTop=log.scrollHeight;
+}
+async function chatSend(url,payload,version,turn){
+  if(CHAT_BUSY) return;
+  chatSync(true,'assistant',version);
   let bot=null, tools={};
   const textNode=()=>{if(!bot) bot=chatAppend('','chat-bot'); return bot;};
   try{
@@ -8286,22 +9463,30 @@ async function chatSend(url,payload,version){
     const reader=r.body.getReader(), dec=new TextDecoder(); let buf='';
     for(;;){
       const {value,done}=await reader.read(); if(done) break;
-      if(!chatCurrent(version)){reader.cancel();return;}
+      // Let the server finish and persist the conversation after navigation.
+      if(!chatCurrent(version)) continue;
       buf+=dec.decode(value,{stream:true}); let nl;
       while((nl=buf.indexOf('\n'))>=0){
         const line=buf.slice(0,nl).trim(); buf=buf.slice(nl+1); if(!line) continue;
         let ev; try{ev=JSON.parse(line);}catch(_){continue;}
-        if(ev.type==='text'){const n=textNode(); n.classList.add('chat-md'); n.dataset.raw=(n.dataset.raw||'')+ev.delta; n.innerHTML=mdLite(n.dataset.raw);}
+        if(ev.type==='turn'&&turn&&typeof ev.id==='string') turn.dataset.turnId=ev.id;
+        else if(ev.type==='text'){const n=textNode(); n.classList.add('chat-md'); n.dataset.raw=(n.dataset.raw||'')+ev.delta; n.innerHTML=mdLite(n.dataset.raw);}
         else if(ev.type==='tool_call'){bot=null; tools[ev.id]=chatAppend(chatToolHtml(ev.name,ev.arguments),'chat-bot');}
         else if(ev.type==='tool_result'){const n=tools[ev.id]; if(n) n.innerHTML=chatToolHtml(ev.name,(JSON.parse(n.querySelector('pre').textContent||'{}')),ev.result,ev.ok);}
         else if(ev.type==='confirm'){bot=null; chatConfirmCard(ev,version);}
         else if(ev.type==='notice'){chatAppend(`<span class="help">${esc(ev.message)}</span>`,'chat-bot');}
-        else if(ev.type==='error'){bot=null; chatAppend(`<div class="panel-note panel-warn">${esc(ev.message)}</div>`,'chat-bot');}
+        else if(ev.type==='error'){bot=null; chatLocalError(ev.message,turn);}
       }
       const log=$('#chat-log'); if(log) log.scrollTop=log.scrollHeight;
     }
-  }catch(err){chatAppend(`<div class="panel-note panel-warn">${esc(err.message||err)}</div>`,'chat-bot');}
-  finally{CHAT_BUSY=false; const s=$('#chat-send'); if(s) s.disabled=false;}
+  }catch(err){if(chatCurrent(version)){
+    // Transport failures may have no saved user message to attach to.
+    const prompt=typeof payload.message==='string'?payload.message:'';
+    const label=prompt?'Earlier message may not have been saved: '+prompt:'Earlier chat action failed';
+    chatAppend(`<b>${esc(label)}</b><div class="panel-note panel-warn">${esc(err.message||err)}</div>`,
+               'chat-bot chat-local-error');
+  }}
+  finally{chatSync(false,'assistant',version);}
 }
 function chatForm(){
   const v=k=>$('#chat-'+k);
@@ -8311,7 +9496,7 @@ function chatForm(){
     token_budget:Number(v('token_budget').value)};
 }
 RENDER.assistant=async()=>{
-  const version=pageVersion;
+  const version=pageVersion, revision=CHAT_REVISION;
   $('#page').innerHTML='<div class="empty">Loading the chat agent…</div>';
   let cfg,hist;
   try{
@@ -8339,9 +9524,29 @@ RENDER.assistant=async()=>{
   </details>
   <div class="card"><div class="row" style="justify-content:space-between"><b>Chat</b><button class="btn ghost" id="chat-clear">Clear conversation</button></div>
     <div id="chat-log" aria-live="polite"></div>
+    <div id="chat-feature-panel"></div>
     <div class="row" style="gap:8px;margin-top:10px"><textarea id="chat-input" rows="2" maxlength="4000" style="flex:1" placeholder="${hist.enabled?'Ask ROMarr…':'Enable the chat agent above first'}"></textarea><button class="btn" id="chat-send">Send</button></div>
   </div>`;
+  wireChatFeatureGuide($('#chat-feature-panel'),$('#chat-input'));
   chatRenderHistory(hist.messages||[],hist.pending||[],version);
+  let refresh=0, needsHistory=false;
+  CHAT_REFRESH_ASSISTANT=async(onlyPending=false)=>{
+    if(!chatCurrent(version)||(onlyPending&&!needsHistory)) return;
+    // Cross-view history that has not rendered still needs reconciliation,
+    // even if this view starts and finishes a new local turn meanwhile.
+    needsHistory=true;
+    const ticket=++refresh, startedAt=CHAT_REVISION;
+    try{
+      const next=await j('/api/v1/chat/history');
+      if(!CHAT_BUSY&&chatCurrent(version)&&ticket===refresh&&startedAt===CHAT_REVISION){
+        chatRenderHistory(next.messages||[],next.pending||[],version,true);
+        needsHistory=false;
+      }
+    }catch(_){}
+  };
+  $('#chat-send').disabled=CHAT_BUSY;
+  $('#chat-clear').disabled=CHAT_BUSY;
+  if(revision!==CHAT_REVISION&&!CHAT_BUSY) CHAT_REFRESH_ASSISTANT();
   const say=t=>{const m=$('#chat-msg'); if(m) m.textContent=t;};
   const post=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
   $('#chat-load').onclick=async()=>{say('Asking the provider…');
@@ -8359,10 +9564,19 @@ RENDER.assistant=async()=>{
     if(!chatCurrent(version)) return;
     if(!r.ok){say(d.error||'Could not save.');return;}
     say('Saved.'); go('assistant');};
-  $('#chat-clear').onclick=async()=>{await fetch('/api/v1/chat/history',{method:'DELETE'});
-    if(chatCurrent(version)) chatRenderHistory([],[],version);};
+  $('#chat-clear').onclick=async()=>{
+    if(CHAT_BUSY) return;
+    chatSync(true,'clear',version);
+    try{
+      const r=await fetch('/api/v1/chat/history',{method:'DELETE'});
+      if(!r.ok) throw new Error('Could not clear the conversation.');
+      if(chatCurrent(version)) chatRenderHistory([],[],version);
+    }catch(err){if(chatCurrent(version)) say(err.message);}
+    finally{chatSync(false,'clear',version);}
+  };
   const submit=()=>{const box=$('#chat-input'); const text=box.value.trim(); if(!text||CHAT_BUSY) return;
-    box.value=''; chatAppend(esc(text),'chat-user'); chatSend('/api/v1/chat',{message:text},version);};
+    box.value=''; const turn=chatAppend(esc(text),'chat-user');
+    chatSend('/api/v1/chat',{message:text,track_turn:true},version,turn);};
   $('#chat-send').onclick=submit;
   $('#chat-input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit();}};
 };
@@ -9080,8 +10294,15 @@ RENDER.capabilities=async()=>{
 };
 
 RENDER.ecosystem=async()=>{
-  const d=await j('/api/v1/ecosystem').catch(()=>({categories:{}}));
-  const igir=await j('/api/v1/hub/igir').catch(()=>({}));
+  const route=ROUTE_SPEC, version=pageVersion, page=activePage;
+  const [d,igir,companion]=await Promise.all([
+    j('/api/v1/ecosystem').catch(()=>({categories:{}})),
+    j('/api/v1/hub/igir').catch(()=>({})),
+    localDemandOrigin()?fetch('/api/v1/hub/host-companion',{credentials:'same-origin',cache:'no-store'})
+      .then(r=>r.ok?r.json():null).catch(()=>null):null
+  ]);
+  if(ROUTE_SPEC!==route||pageVersion!==version||activePage!==page)return;
+  const demandEnabled=companion?.adapter_id==='romm-on-demand'&&companion.status==='enabled';
   const cats=d.categories||{};
   let activeTab='all';
   const tabs=[
@@ -9106,6 +10327,8 @@ RENDER.ecosystem=async()=>{
         rel="noopener noreferrer" style="text-decoration:none">Docs / Site</a>`:''}
       ${p.install?`<button class="btn ghost" data-copy="${esc(p.install)}"
         title="${esc(p.install)}">Copy install</button>`:''}
+      ${demandEnabled&&p.name==='Argosy Launcher'?`<button type="button" class="btn ghost" id="eco-find-demand"
+        title="Choose a RomM game to check if local On-Demand is available">Find a game for local On-Demand</button>`:''}
     </div></div>`;
   const paint=()=>{
     const tabChips=tabs.map(([id,label])=>
@@ -9146,6 +10369,8 @@ RENDER.ecosystem=async()=>{
     document.querySelectorAll('[data-ecotab]').forEach(el=>el.onclick=()=>{
       activeTab=el.dataset.ecotab; paint();
     });
+    const findDemand=$('#eco-find-demand');
+    if(findDemand) findDemand.onclick=()=>go('library');
     const openHub=$('#eco-open-hub');
     if(openHub) openHub.onclick=()=>go('hub');
     const openPortal=$('#eco-open-portal');
@@ -9451,7 +10676,17 @@ RENDER.stats=async()=>{
       <p class="help stats-full-help">Find bad dumps and exact duplicates. To check files inside 7z or RAR archives, you need bsdtar.</p>
       <div class="row stats-controls stats-action-row">
         <select id="au-plat" aria-label="Audit platform" disabled><option value="" disabled selected hidden>Loading platforms…</option></select>
-        <button class="btn ghost" id="au-go" disabled>Audit</button></div>
+        <button class="btn ghost" id="au-go" disabled>Audit</button>
+        <button class="btn ghost" id="au-add" disabled>Add to Batch</button>
+        <button class="btn ghost" id="au-start-batch" hidden>Start Batch</button>
+        <button class="btn ghost" id="au-clear-batch" hidden>Clear Selection</button>
+        <button class="btn ghost" id="au-clear-pending" hidden>Stop After Current</button></div>
+      <div id="au-parallel-option" hidden>
+        <label><input id="au-parallel-iso" type="checkbox"> Two readers for loose PS2 ISOs (experimental)</label>
+        <p class="help">Single-platform audits only. May be slower on shared or spinning drives.</p>
+      </div>
+      <p class="help" id="au-selection" role="status" hidden></p>
+      <ul id="au-batch-status" aria-label="Audit batch status" aria-live="polite" hidden></ul>
       <p class="help" id="au-platform-note" role="status" hidden></p>
       <div id="au-out" class="stats-maintenance-results"></div>
       <div id="au-quarantine"></div>
@@ -9498,6 +10733,11 @@ RENDER.stats=async()=>{
   });
   const auditPlatform=$('#au-plat'), auditButton=$('#au-go'), platformNote=$('#au-platform-note');
   let auditRunning=false,auditStarting=false,loadingAuditPlatforms=false,quarantineBusy=false;
+  const auditSelection=new Map(), auditAdd=$('#au-add'), batchStart=$('#au-start-batch');
+  const batchClear=$('#au-clear-batch'), pendingClear=$('#au-clear-pending');
+  const batchStatus=$('#au-batch-status'), batchSelection=$('#au-selection');
+  const parallelOption=$('#au-parallel-option'), parallelIso=$('#au-parallel-iso');
+  let auditPending=false, pendingBusy=false;
   const maintenanceRequest=async(url,options,timeout,requireSuccess=false)=>{
     const controller=new AbortController();
     const deadline=setTimeout(()=>controller.abort(),timeout);
@@ -9509,7 +10749,26 @@ RENDER.stats=async()=>{
       clearTimeout(deadline);
     }
   };
-  const syncAuditButton=()=>{auditButton.disabled=auditPlatform.disabled||!auditPlatform.value||auditRunning||auditStarting||quarantineBusy;};
+  const syncAuditButton=()=>{
+    const busy=auditRunning||auditStarting||quarantineBusy||pendingBusy;
+    auditButton.disabled=auditPlatform.disabled||!auditPlatform.value||busy;
+    parallelOption.hidden=auditPlatform.value!=='ps2';
+    parallelIso.disabled=auditButton.disabled||parallelOption.hidden;
+    if(parallelOption.hidden)parallelIso.checked=false;
+    auditAdd.disabled=auditButton.disabled||auditSelection.has(auditPlatform.value)||auditSelection.size>=20;
+    batchStart.hidden=batchClear.hidden=batchSelection.hidden=!auditSelection.size;
+    batchStart.disabled=batchClear.disabled=busy;
+    pendingClear.hidden=!auditPending;
+    pendingClear.disabled=pendingBusy||auditStarting;
+    batchSelection.textContent=auditSelection.size
+      ?'Selected (one at a time): '+[...auditSelection.values()].join(', '):'';
+  };
+  auditAdd.onclick=()=>{
+    if(auditAdd.disabled)return;
+    auditSelection.set(auditPlatform.value,auditPlatform.selectedOptions[0].textContent);
+    syncAuditButton();
+  };
+  batchClear.onclick=()=>{auditSelection.clear();syncAuditButton();};
   auditPlatform.addEventListener('change',()=>{
     if(auditPlatform.value)statsInputs.set('au-plat',auditPlatform.value);
     syncAuditButton();
@@ -9655,7 +10914,7 @@ RENDER.stats=async()=>{
       const data=response?.ok?await response.json().catch(()=>null):null;
       clearTimeout(deadline);
       if(!current()||token!==generation)return;
-      if(data&&(!data.error||['failed','stale'].includes(data.status))){
+      if(data&&(!data.error||['failed','stale','partial'].includes(data.status))){
         notice.hidden=true;
         paint(data);
         if(isRunning(data))timer=setTimeout(()=>refresh(token),2000);
@@ -9807,7 +11066,16 @@ RENDER.stats=async()=>{
       clearAuditSelection();
       ++auditRevision;
     }
-    auditRunning=a?.status==='running';
+    const batch=Array.isArray(a?.batch)?a.batch:[];
+    auditPending=batch.some(row=>row.status==='queued');
+    auditRunning=a?.status==='running'||auditPending;
+    const stateNames={queued:'Queued',running:'Auditing',done:'Complete',
+      partial:'Incomplete',failed:'Failed',cancelled:'Not started'};
+    batchStatus.hidden=!batch.length;
+    const markup=batch.map(row=>'<li>'+esc(maintenanceTitle(row.platform))+' · '
+      +esc(stateNames[row.status]||row.status)
+      +(row.reason?' · '+esc(row.reason):'')+'</li>').join('');
+    if(batchStatus.innerHTML!==markup)batchStatus.innerHTML=markup;
     syncAuditButton();
     if(!a||!a.status||a.status==='never run'){out.replaceChildren();return;}
     if(a.status==='failed'||a.status==='stale'){
@@ -9815,7 +11083,15 @@ RENDER.stats=async()=>{
       return;
     }
     const platform=esc(maintenanceTitle(a.platform));
-    if(auditRunning){
+    if(a.status==='partial'){
+      const coverage=a.total?' · '+num(a.scanned??0)+' of '+num(a.total)+' files checked':'';
+      out.innerHTML='<div class="stats-maintenance-head stats-audit-heading"><h4>'+platform+'</h4>'
+        +'<span class="stats-maintenance-status warn" role="status">Incomplete'+coverage+'</span></div>'
+        +'<p class="help warn">'+esc(a.error||'Some files could not be checked.')
+        +' The previous hash index was kept. Run Audit again before quarantining files.</p>';
+      return;
+    }
+    if(auditRunning && a.status==='running'){
       const prog=a.total?`${num(a.scanned??0)} of ${num(a.total)} files`:`${num(a.scanned??0)} scanned`;
       const cur=a.current?` · ${esc(a.current)}`:'';
       out.innerHTML='<div class="stats-maintenance-head stats-audit-heading"><h4>'+platform+'</h4><span class="stats-maintenance-status" role="status">'
@@ -9918,11 +11194,22 @@ RENDER.stats=async()=>{
     if(next)next.onclick=()=>{auditDuplicateOffset=Math.min(allDupes.length-1,auditDuplicateOffset+pageSize);paintAudit(a);};
   };
   refreshQuarantine();
-  const auditWatch=watchMaintenance('/api/v1/audit',$('#au-out'),paintAudit,a=>a.status==='running');
+  const auditWatch=watchMaintenance('/api/v1/audit',$('#au-out'),paintAudit,
+    a=>a.status==='running'||a.batch?.some(row=>row.status==='queued'));
   auditWatch.refresh();
-  auditButton.onclick=async()=>{
-    const platform=auditPlatform.value;
-    if(!platform||auditButton.disabled)return;
+  pendingClear.onclick=async()=>{
+    if(pendingClear.disabled||!auditPending)return;
+    pendingBusy=true;
+    syncAuditButton();
+    auditWatch.stop();
+    const result=await maintenanceRequest('/api/v1/audit',{method:'POST',
+      headers:{'content-type':'application/json'},body:JSON.stringify({action:'clear_pending'})},15000);
+    if(!current())return;
+    pendingBusy=false;
+    if(!result||result.error)toast(result?.error||'Could not confirm that the pending audits were stopped.');
+    auditWatch.refresh();
+  };
+  const startAudit=async(payload)=>{
     auditStarting=true;
     ++auditRevision;
     clearAuditSelection();
@@ -9931,7 +11218,7 @@ RENDER.stats=async()=>{
     auditWatch.stop();
     const a=await maintenanceRequest('/api/v1/audit',{method:'POST',
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({platform})},15000);
+      body:JSON.stringify(payload)},15000);
     if(!current())return;
     auditStarting=false;
     if(!a||a.error){
@@ -9940,8 +11227,20 @@ RENDER.stats=async()=>{
       auditWatch.refresh();
       return;
     }
+    if(payload.platforms)auditSelection.clear();
     paintAudit(a);
-    if(a.status==='running')auditWatch.refresh();
+    if(auditRunning)auditWatch.refresh();
+  };
+  auditButton.onclick=()=>{
+    const platform=auditPlatform.value;
+    if(!platform||auditButton.disabled)return;
+    const payload={platform};
+    if(platform==='ps2'&&parallelIso.checked&&!parallelIso.disabled)payload.parallel_iso=true;
+    startAudit(payload);
+  };
+  batchStart.onclick=()=>{
+    if(batchStart.disabled||!auditSelection.size)return;
+    startAudit({platforms:[...auditSelection.keys()]});
   };
 
   const rnOut=$('#rn-out'), rnJournals=$('#rn-journals');
@@ -10229,7 +11528,7 @@ function soundtrackCard(d,epoch){
     $('#snd-tor-go').onclick=torrents;
     $('#snd-lib').onclick=pickAlbum;
     const u=$('#snd-undo'); if(u) u.onclick=undo;
-    const wc=$('#snd-wcancel'); if(wc) wc.onclick=async()=>{ await sndPost('/api/v1/soundtracks/torrents/cancel',{id:d.rom_id}).catch(()=>SND_DOWN); load(); };
+    const wc=$('#snd-wcancel'); if(wc) wc.onclick=async()=>{ await outcome(sndPost('/api/v1/soundtracks/torrents/cancel',{id:d.rom_id}),'Stopped watching the torrent'); load(); };
     if(running&&job.id) watch(job.id);
   };
   const undo=async()=>{
@@ -10496,6 +11795,295 @@ RENDER.soundtracks=async()=>{
   fill();if(filter.value.trim())refreshGames();soundtrackDuplicates(epoch,lib.value);
 };
 
+// "Retry failed", "Search failed" and "Search selected" share one background
+// job. Its progress shows on both the Queue and Wanted pages.
+let bulkSearchRun=0, bulkSearchTimer=null;
+async function startBulkSearch(page,body,started=()=>{}){
+  const here=samePage();
+  const r=await outcome(j('/api/v1/search/bulk',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify(body)}),r=>r.message,'The search did not start.');
+  if(!r||!here()) return;
+  started();
+  if(r.searching) showBulkSearch(page,true); else go(page);
+}
+async function showBulkSearch(page,started=false){
+  const run=++bulkSearchRun, version=pageVersion;
+  let seen=started;
+  clearTimeout(bulkSearchTimer);
+  const tick=async()=>{
+    const s=await j('/api/v1/search/bulk').catch(()=>null);
+    const box=$('#bulk-search');
+    if(run!==bulkSearchRun||version!==pageVersion||activePage!==page||!box) return;
+    if(s){
+      document.querySelectorAll('[data-bulkstart]').forEach(b=>{b.disabled=!!s.running||!!b.dataset.pending;});
+      if(!s.running){
+        box.innerHTML='';
+        if(!seen) return;
+        toast(s.message); refreshCounts();
+        // Ticked boxes are work in progress; leave them alone.
+        if(!document.querySelectorAll('input.w-sel:checked').length) go(page);
+        return;
+      }
+      seen=true;
+      const now=s.current?`${Math.min(s.done+1,s.total)} of ${s.total}: ${esc(s.current.game)} (${esc(s.current.platform)})`
+        :`${s.done} of ${s.total} done, waiting before the next`;
+      box.innerHTML=`<div class="row" style="margin-bottom:12px"><span class="help" role="status" style="margin:0">Searching ${now} · ${s.grabbed} grabbed · ${s.not_found} not found${s.skipped?` · ${s.skipped} skipped`:''}</span>
+        <button class="btn ghost" id="bulk-stop"${s.cancelled?' disabled':''}>${s.cancelled?'Stopping…':'Stop'}</button></div>`;
+      const stop=$('#bulk-stop');
+      if(stop) stop.onclick=async()=>{ stop.disabled=true; stop.textContent='Stopping…';
+        const r=await outcome(j('/api/v1/search/bulk/cancel',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}));
+        if(!r){ stop.disabled=false; stop.textContent='Stop'; } };
+    }
+    bulkSearchTimer=setTimeout(tick,2000);
+  };
+  await tick();
+}
+
+function dlmFmtBytes(n){
+  const v=Number(n);
+  if(!Number.isFinite(v)||v<=0) return '';
+  if(v>=1073741824) return (v/1073741824).toFixed(2)+' GB';
+  if(v>=1048576) return (v/1048576).toFixed(1)+' MB';
+  if(v>=1024) return (v/1024).toFixed(0)+' KB';
+  return Math.round(v)+' B';
+}
+function dlmFmtSpeed(bps){
+  const v=Number(bps);
+  if(!Number.isFinite(v)||v<=0) return '0 B/s';
+  if(v>=1048576) return (v/1048576).toFixed(1)+' MB/s';
+  if(v>=1024) return (v/1024).toFixed(0)+' KB/s';
+  return Math.round(v)+' B/s';
+}
+function dlmFmtEta(sec){
+  const v=Number(sec);
+  if(!Number.isFinite(v)||v<=0) return '';
+  if(v<60) return Math.ceil(v)+'s left';
+  if(v<3600) return Math.floor(v/60)+'m '+Math.floor(v%60)+'s left';
+  return Math.floor(v/3600)+'h '+Math.floor((v%3600)/60)+'m left';
+}
+function dlmStateLabel(st){
+  return {downloading:'Downloading',stalled:'Stalled',queued:'Queued',paused:'Paused',
+    checking:'Checking',unpacking:'Unpacking',importing:'Importing',completed:'Completed',
+    error:'Failed',unknown:'Active'}[st]||'Active';
+}
+function dlmProgressBar(pct,state,extraClass=''){
+  const known=Number.isFinite(pct);
+  const clamped=known?Math.max(0,Math.min(100,pct)):0;
+  const indet=!known&&(state==='downloading'||state==='importing'||state==='unpacking'||state==='checking');
+  const cls='dlm-fill dlm-'+esc(state||'downloading')+(indet?' dlm-indet':'');
+  const aria=known?` aria-valuenow="${clamped.toFixed(1)}" aria-valuemin="0" aria-valuemax="100"`:'';
+  return `<div class="dlm-bar${extraClass?' '+extraClass:''}" role="progressbar" aria-label="${esc(dlmStateLabel(state))}"${aria}><div class="${cls}" style="width:${indet?'35':clamped.toFixed(1)}%"></div></div>`;
+}
+function updateTopDlPill(snap){
+  const pill=$('#top-dl-pill');
+  if(!pill) return;
+  if(!snap||snap.enabled===false||!snap.summary||!snap.summary.active_count){
+    pill.hidden=true; pill.textContent=''; return;
+  }
+  const s=snap.summary;
+  const parts=['\u2193 '+s.active_count];
+  if(s.total_speed>0) parts.push(dlmFmtSpeed(s.total_speed));
+  if(Number.isFinite(s.overall_progress)) parts.push(s.overall_progress.toFixed(0)+'%');
+  pill.textContent=parts.join(' \u00b7 ');
+  pill.title=`${s.active_count} active download(s) across ${s.clients_active||1} downloader(s) — open Download Monitor`;
+  pill.hidden=false;
+}
+function mountDownloadMonitor(hostEl,{current,compact=false}={}){
+  if(!hostEl||$('#page')?.dataset.downloadsEnabled==='0'){
+    if(hostEl) hostEl.hidden=true;
+    return;
+  }
+  if(RENDER._dlMonitorTimer){clearInterval(RENDER._dlMonitorTimer);RENDER._dlMonitorTimer=null;}
+  let selectedClient='';
+  let paused=false;
+  let stale=false;
+  let inFlight=false;
+  let lastSnap=null;
+
+  const paint=snap=>{
+    if(!hostEl.isConnected||(current&&!current())) return;
+    const prevFocus=document.activeElement;
+    let focusKey=null;
+    if(prevFocus&&hostEl.contains(prevFocus)){
+      if(prevFocus.id) focusKey={id:prevFocus.id};
+      else if(prevFocus.dataset&&prevFocus.dataset.dlmClient!==undefined) focusKey={client:prevFocus.dataset.dlmClient};
+    }
+    const restoreFocus=()=>{
+      if(!focusKey||!hostEl.isConnected) return;
+      let target=null;
+      if(focusKey.id) target=hostEl.querySelector('#'+focusKey.id);
+      else if(focusKey.client!==undefined){
+        target=Array.from(hostEl.querySelectorAll('[data-dlm-client]')).find(b=>b.dataset.dlmClient===focusKey.client)||null;
+      }
+      if(target&&typeof target.focus==='function') target.focus({preventScroll:true});
+    };
+    lastSnap=snap;
+    updateTopDlPill(snap);
+    if(!snap||snap.enabled===false){hostEl.hidden=true;return;}
+    hostEl.hidden=false;
+    const s=snap.summary||{};
+    const clients=snap.clients||[];
+    const allDownloads=snap.downloads||[];
+    if(selectedClient&&!clients.some(c=>c.id===selectedClient)) selectedClient='';
+    const shown=selectedClient?allDownloads.filter(d=>d.client_id===selectedClient):allDownloads;
+    const totalCount=allDownloads.length;
+
+    if(compact){
+      const clientPills=clients.filter(c=>c.configured).map(c=>{
+        const spd=c.total_speed>0?' \u00b7 '+dlmFmtSpeed(c.total_speed):'';
+        const dot=c.ok?'up':'down';
+        return `<span class="pill" title="${esc(c.error||(c.ok?'Connected':'Unavailable'))}"><span class="dot ${dot}"></span>${esc(c.name)} (${c.active_count}${spd})</span>`;
+      }).join('');
+      const extActive=allDownloads.filter(d=>!d.managed&&d.state!=='completed').length;
+      hostEl.className='card dlm-compact';
+      hostEl.innerHTML=`<div class="dlm-head" style="margin-bottom:${clientPills?'6px':'0'}">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+          <strong>Live Downloaders</strong>
+          ${stale?'<span class="pill" role="status"><span class="dot warn"></span>Stale \u00b7 Reconnecting</span>':''}
+          <span class="pill">${s.active_count||0} active</span>
+          ${s.total_speed>0?`<span class="pill">${esc(dlmFmtSpeed(s.total_speed))}</span>`:''}
+          ${Number.isFinite(s.overall_progress)?`<span class="pill">${s.overall_progress.toFixed(1)}% overall</span>`:''}
+          ${extActive?`<span class="help" style="margin:0">${extActive} external transfer(s) in connected clients</span>`:''}
+        </div>
+        <a class="btn ghost" href="#status">Open Dashboard Monitor</a>
+      </div>${clientPills?`<div class="dlm-clients" style="margin:0">${clientPills}</div>`:''}`;
+      restoreFocus();
+      return;
+    }
+
+    const clientFilterBar=clients.length?`<div class="dlm-clients" role="group" aria-label="Filter by downloader">
+      <button type="button" class="dlm-client-btn${!selectedClient?' active':''}" data-dlm-client="">All (${totalCount})</button>
+      ${clients.map(c=>{
+        const dot=c.configured?(c.ok?'up':'down'):'';
+        const sub=c.total_speed>0?' \u00b7 '+dlmFmtSpeed(c.total_speed):(c.active_count>0?' \u00b7 '+c.active_count+' active':(c.ok?' \u00b7 idle':(c.configured?' \u00b7 offline':' \u00b7 not configured')));
+        return `<button type="button" class="dlm-client-btn${selectedClient===c.id?' active':''}" data-dlm-client="${esc(c.id)}" title="${esc(c.error||(c.ok?'Online':'Unavailable'))}"><span class="dot ${dot}"></span>${esc(c.name)}<span style="color:var(--fg-2)">${esc(sub)}</span></button>`;
+      }).join('')}
+    </div>`:'';
+
+    const rowsHtml=shown.length?`<div class="dlm-list">${shown.map(d=>{
+      const title=d.game||d.name||'Unnamed transfer';
+      const subName=d.game&&d.name&&d.name!==d.game?`<span class="help" style="margin:0">${esc(d.name)}</span>`:'';
+      const stats=[];
+      if(Number.isFinite(d.progress)) stats.push(d.progress.toFixed(1)+'%');
+      if(d.speed>0) stats.push(dlmFmtSpeed(d.speed));
+      const etaStr=dlmFmtEta(d.eta);
+      if(etaStr) stats.push(etaStr);
+      if(d.size>0){
+        const doneStr=d.downloaded!=null?dlmFmtBytes(d.downloaded)+' / ':'';
+        stats.push(doneStr+dlmFmtBytes(d.size));
+      }
+      return `<div class="dlm-row">
+        <div class="dlm-row-top">
+          <div class="dlm-row-title">
+            <span>${esc(title)}</span>
+            ${d.platform?`<span class="pill">${esc(d.platform)}</span>`:''}
+            <span class="pill">${esc(d.client_name||d.client_type||'Client')}</span>
+            ${d.protocol?`<span class="pill">${esc(d.protocol)}</span>`:''}
+            ${!d.managed?'<span class="pill" title="Running in this download client outside ROMarr queue">External</span>':''}
+          </div>
+          <span class="pill ${esc(d.state)}">${esc(dlmStateLabel(d.state))}</span>
+        </div>
+        ${subName}
+        ${dlmProgressBar(d.progress,d.state)}
+        <div class="dlm-row-meta">
+          <span>${esc(stats.join(' \u00b7 ')||dlmStateLabel(d.state))}</span>
+          ${d.detail?`<span style="color:${d.state==='error'?'var(--bad)':'var(--fg-2)'}">${esc(d.detail)}</span>`:''}
+        </div>
+      </div>`;
+    }).join('')}</div>`
+    :`<p class="help" style="margin:8px 0 0">${clients.length
+      ?'All configured downloaders are idle. Active transfers from qBittorrent, SABnzbd, NZBGet, Transmission, Deluge, JDownloader, Aria2, TorBox, ROM Hub, Direct HTTP, and other configured clients will appear here live.'
+      :'No download clients configured yet. Add one under <a href="#clients">Settings \u2192 Download Clients</a>.'}</p>`;
+
+    const statusDot=stale?'warn':(paused?'':'up');
+    const statusLabel=stale?'Stale \u00b7 Reconnecting':(paused?'Paused':'Live');
+    hostEl.innerHTML=`<div class="dlm-head">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+        <h2>Download Monitor</h2>
+        <span class="pill" role="status"><span class="dot ${statusDot}"></span>${statusLabel}</span>
+      </div>
+      <div class="dlm-head-actions">
+        <button type="button" class="btn ghost" id="dlm-toggle">${paused?'Resume Live':'Pause Live'}</button>
+        <button type="button" class="btn ghost" id="dlm-refresh">Refresh</button>
+        <a class="btn ghost" href="#queue">Open Queue</a>
+      </div>
+    </div>
+    <div class="status-metrics">
+      <div><b>${s.active_count||0}</b><span>Active transfers</span></div>
+      <div><b>${esc(dlmFmtSpeed(s.total_speed||0))}</b><span>Combined speed</span></div>
+      <div><b>${Number.isFinite(s.overall_progress)?s.overall_progress.toFixed(1)+'%':'\u2014'}</b><span>Overall progress</span></div>
+      <div><b>${s.clients_online||0} / ${s.clients_configured||0}</b><span>Downloaders online</span></div>
+    </div>
+    ${Number.isFinite(s.overall_progress)?`<div style="margin-top:8px">${dlmProgressBar(s.overall_progress,s.downloading_count>0?'downloading':(s.stalled_count>0?'stalled':'queued'))}</div>`:''}
+    ${clientFilterBar}
+    ${rowsHtml}`;
+
+    const tog=hostEl.querySelector('#dlm-toggle');
+    if(tog) tog.onclick=()=>{paused=!paused; paint(lastSnap);};
+    const ref=hostEl.querySelector('#dlm-refresh');
+    if(ref) ref.onclick=()=>{ref.disabled=true; fetchSnap(true).finally(()=>{if(ref.isConnected)ref.disabled=false;});};
+    hostEl.querySelectorAll('[data-dlm-client]').forEach(btn=>{
+      btn.onclick=()=>{selectedClient=btn.dataset.dlmClient||''; paint(lastSnap);};
+    });
+    restoreFocus();
+  };
+
+  const fetchSnap=async(force=false)=>{
+    if(inFlight||!hostEl.isConnected||(current&&!current())) return;
+    inFlight=true;
+    try{
+      const snap=await j('/api/v1/downloads/monitor'+(force?'?refresh=1':''),undefined,true);
+      stale=false;
+      paint(snap);
+    }catch(_){
+      if(hostEl.isConnected&&(!current||current())){
+        if(lastSnap){
+          stale=true;
+          paint(lastSnap);
+        }else{
+          hostEl.innerHTML='<div class="dlm-head"><h2>Download Monitor</h2><button type="button" class="btn ghost" id="dlm-retry">Try Again</button></div><p class="help">Could not read live download progress.</p>';
+          const rt=hostEl.querySelector('#dlm-retry');
+          if(rt) rt.onclick=()=>fetchSnap(true);
+        }
+      }
+    }finally{inFlight=false;}
+  };
+
+  fetchSnap(false);
+  RENDER._dlMonitorTimer=setInterval(()=>{
+    if(!hostEl.isConnected||(current&&!current())){
+      clearInterval(RENDER._dlMonitorTimer); RENDER._dlMonitorTimer=null; return;
+    }
+    if(!paused) fetchSnap(false);
+  },4000);
+}
+
+// What a download client says about a row, where its state alone would not.
+function queueDownload(i){
+  const word={queuedDL:'Waiting to start',pausedDL:'Paused in the download client',checkingDL:'Checking files',
+    downloading:'Downloading',queuedPP:'Downloaded, waiting to be unpacked',unpacking:'Checking and unpacking',
+    downloaded:'Downloaded, waiting for import',error:'Download failed'}[i.dl_state]||'';
+  const parts=[];
+  if(Number.isFinite(i.progress)){
+    parts.push(i.progress.toFixed(1)+'%');
+    if(word&&i.dl_state!=='downloading') parts.push(word);
+    else parts.push(i.eta==null?'ETA unknown':Math.ceil(i.eta/60)+' min left',((i.speed||0)/1048576).toFixed(1)+' MB/s');
+  }else if(word) parts.push(word);
+  else if(['grabbed','downloading','queued'].includes(i.state))
+    parts.push('Waiting for progress from the download client');
+  if(!parts.length) return '';
+  const normState={queuedDL:'queued',pausedDL:'paused',checkingDL:'checking',downloading:'downloading',
+    queuedPP:'unpacking',unpacking:'unpacking',downloaded:'completed',error:'error'}[i.dl_state]||'downloading';
+  let bar='';
+  if(Number.isFinite(i.progress)){
+    const w=Math.max(0,Math.min(100,i.progress)).toFixed(1);
+    bar=`<div class="dlm-bar dlm-queue-bar"><div class="dlm-fill dlm-${normState}" style="width:${w}%"></div></div>`;
+  }else if(i.dl_state==='downloading'){
+    bar=`<div class="dlm-bar dlm-queue-bar"><div class="dlm-fill dlm-downloading dlm-indet"></div></div>`;
+  }
+  return `${bar}<div class="help"${i.dl_state==='error'?' style="color:var(--bad)"':''}>${parts.join(' · ')}${i.dl_detail?': '+esc(i.dl_detail):''}</div>`;
+}
+
 RENDER.queue=async()=>{
   clearInterval(RENDER._queueTimer); RENDER._queueTimer=null;
   const ver=typeof pageVersion==='number'?pageVersion:0;
@@ -10503,25 +12091,27 @@ RENDER.queue=async()=>{
   const d=await j('/api/v1/queue');
   if((typeof activePage!=='undefined'&&activePage!=='queue')||(typeof pageVersion==='number'&&pageVersion!==ver)||(RENDER._qVer||0)!==qv) return;
   const failed=(d.items||[]).filter(i=>i.state==='failed').length;
+  const retryable=(d.items||[]).filter(i=>['failed','import-failed'].includes(i.state)).length;
   const done=(d.items||[]).filter(i=>i.state==='imported').length;
-  $('#page').innerHTML=`<div class="row" style="margin-bottom:12px">
+  $('#page').innerHTML=`<div id="q-dlm-strip"></div><div class="row" style="margin-bottom:12px">
       <button class="btn ghost" id="q-import">Import completed now</button>
       <button class="btn ghost" id="q-refresh">Refresh</button>
+      ${retryable?`<button class="btn ghost" id="q-retryfail" data-bulkstart title="Search again for every failed game, one at a time, and retry failed imports">Retry ${retryable} failed</button>`:''}
       ${failed?`<button class="btn ghost" id="q-clearfail">Clear ${failed} failed</button>`:''}
       ${done?`<button class="btn ghost" id="q-cleardone">Clear ${done} imported</button>`:''}
       <span class="help" style="margin:0">${(d.items||[]).length}${d.max_queue?' / '+d.max_queue:(typeof SETTINGS!=='undefined'&&SETTINGS&&SETTINGS.max_queue?' / '+SETTINGS.max_queue:'')} in flight</span>
-    </div>`+(d.items.length?`<table><thead><tr><th>Game</th>
-    <th>Platform</th><th>Release</th><th>Seeders</th><th>State</th><th></th></tr></thead><tbody>
-    ${d.items.map((i,n)=>`<tr><td>${esc(i.game)}</td><td>${esc(i.platform)}</td>
+    </div><div id="bulk-search"></div>`+(d.items.length?`<table><thead><tr><th>Game</th>
+    <th>Platform</th><th>Release</th><th>Seeders</th><th>State / Progress</th><th></th></tr></thead><tbody>
+    ${d.items.map(i=>`<tr><td>${esc(i.game)}</td><td>${esc(i.platform)}</td>
       <td>${esc(i.release||'—')}</td><td>${i.seeders||'—'}</td>
       <td><span class="pill ${esc(i.state)}">${esc(i.state)}</span>
-      ${Number.isFinite(i.progress)?`<div class="help">${i.progress.toFixed(1)}% · ${i.eta===null?'ETA unknown':Math.ceil(i.eta/60)+' min left'} · ${(i.speed/1048576).toFixed(1)} MB/s</div>`:''}
+      ${typeof queueDownload==='function'?queueDownload(i):Number.isFinite(i.progress)?`<div class="help">${i.progress.toFixed(1)}% · ${i.eta===null?'ETA unknown':Math.ceil(i.eta/60)+' min left'} · ${(i.speed/1048576).toFixed(1)} MB/s</div>`:''}
       ${i.detail?`<div style="color:var(--dim);font-size:11.5px">${appMessageMarkup(i.detail)}</div>`:''}
       </td><td style="text-align:right"><div class="rowact">
-        ${['failed','import-failed'].includes(i.state)?`<button data-qretry="${n}">Retry</button>`:''}
-        ${i.can_preview_import?`<button data-qplan="${n}">Preview import</button>`:''}
-        ${i.selected_file?.hash||i.retained_torrent_hash?`<button data-qresume="${n}">Resume retained torrent</button>`:''}
-        <button data-qremove="${n}">Remove</button></div></td></tr>`).join('')}
+        ${['failed','import-failed'].includes(i.state)?`<button data-qretry="${esc(i.id)}">Retry</button>`:''}
+        ${i.can_preview_import?`<button data-qplan="${esc(i.id)}">Preview import</button>`:''}
+        ${i.selected_file?.hash||i.retained_torrent_hash?`<button data-qresume="${esc(i.id)}">Resume retained torrent</button>`:''}
+        <button data-qremove="${esc(i.id)}">Remove</button></div></td></tr>`).join('')}
       </tbody></table>`
     :`<div class="empty">${interfaceMarkup('ui.the-queue-is-empty-active-requests-w.2e39b56365')}</div>`);
 
@@ -10536,30 +12126,42 @@ RENDER.queue=async()=>{
   };
   const qr=$('#q-refresh');
   if(qr) qr.onclick=()=>{qr.disabled=true; go('queue');};
+  if(typeof mountDownloadMonitor==='function'&&$('#q-dlm-strip')){
+    mountDownloadMonitor($('#q-dlm-strip'),{compact:true,current:()=>activePage==='queue'&&pageVersion===ver});
+  }
+  const rf=$('#q-retryfail');
+  if(rf) rf.onclick=()=>startBulkSearch('queue',{scope:'queue-failed'});
+  if(typeof showBulkSearch==='function') showBulkSearch('queue');
   const cf=$('#q-clearfail');
   if(cf) cf.onclick=async()=>{
     clearInterval(RENDER._queueTimer); RENDER._queueTimer=null;
     RENDER._qVer=(RENDER._qVer||0)+1;
-    await j('/api/v1/queue/clear',{method:'POST',
+    const here=samePage();
+    await outcome(j('/api/v1/queue/clear',{method:'POST',
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({state:'failed'})});
-    go('queue'); refreshCounts();
+      body:JSON.stringify({state:'failed'})}),'Failed downloads cleared');
+    if(here())go('queue');
+    refreshCounts();
   };
   const cd=$('#q-cleardone');
   if(cd) cd.onclick=async()=>{
     clearInterval(RENDER._queueTimer); RENDER._queueTimer=null;
     RENDER._qVer=(RENDER._qVer||0)+1;
-    await j('/api/v1/queue/clear',{method:'POST',
+    const here=samePage();
+    await outcome(j('/api/v1/queue/clear',{method:'POST',
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({state:'imported'})});
-    go('queue'); refreshCounts();
+      body:JSON.stringify({state:'imported'})}),'Imported downloads cleared');
+    if(here())go('queue');
+    refreshCounts();
   };
-  const act=async(index,action)=>{
+  const act=async(b,id,action)=>{
+    // A second click would find the row already on its way and request it again.
+    b.disabled=true;
     clearInterval(RENDER._queueTimer); RENDER._queueTimer=null;
     RENDER._qVer=(RENDER._qVer||0)+1;
     const r=await j('/api/v1/queue/action',{method:'POST',
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({index:Number(index),action})});
+      body:JSON.stringify({id,action})}).finally(()=>{b.disabled=false;});
     toast(r.error||r.message||(action==='retry'?(r.ok?'Grabbed':'Still no luck'):'Removed'));
     go('queue'); refreshCounts();
   };
@@ -10569,13 +12171,13 @@ RENDER.queue=async()=>{
     if(typeof pageVersion==='number') ++pageVersion;
     const previewVer=typeof pageVersion==='number'?pageVersion:0;
     const previewQVer=RENDER._qVer;
-    const index=Number(b.dataset.qplan);
-    const post=body=>j('/api/v1/queue/import-plan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({index,...body})});
-    const data=await j('/api/v1/queue/import-plan?index='+index);
+    const id=b.dataset.qplan;
+    const post=body=>j('/api/v1/queue/import-plan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,...body})});
+    const data=await j('/api/v1/queue/import-plan?id='+encodeURIComponent(id));
     if((typeof activePage!=='undefined'&&activePage!=='queue')||(typeof pageVersion==='number'&&pageVersion!==previewVer)||(RENDER._qVer||0)!==previewQVer) return;
     if(data.error){toast(data.error);return;}
     const plan=data.preview;
-    const saved=d.items[index].import_intent||{};
+    const saved=d.items.find(i=>i.id===id)?.import_intent||{};
     const selected=new Map((saved.choices||[]).map(c=>[c.primary,c.role]));
     $('#page').innerHTML=`<h2>Choose what enters the library</h2><p>${esc(plan.note)}</p>
       <p class="help">Package identity is unverified. Confirm the base game and associate updates or DLC yourself. Companions are selected together. Sizes below describe these members, not the whole collection.</p>
@@ -10615,9 +12217,9 @@ RENDER.queue=async()=>{
     };
     document.querySelectorAll('[data-plan-check],[data-plan-role],#q-plan-mode,#q-plan-existing').forEach(c=>c.onchange=()=>{reviewGen++;$('#q-plan-review').innerHTML='';});
   });
-  document.querySelectorAll('[data-qresume]').forEach(b=>b.onclick=()=>act(b.dataset.qresume,'resume-retained'));
-  document.querySelectorAll('[data-qretry]').forEach(b=>b.onclick=()=>act(b.dataset.qretry,'retry'));
-  document.querySelectorAll('[data-qremove]').forEach(b=>b.onclick=()=>act(b.dataset.qremove,'remove'));
+  document.querySelectorAll('[data-qresume]').forEach(b=>b.onclick=()=>act(b,b.dataset.qresume,'resume-retained'));
+  document.querySelectorAll('[data-qretry]').forEach(b=>b.onclick=()=>act(b,b.dataset.qretry,'retry'));
+  document.querySelectorAll('[data-qremove]').forEach(b=>b.onclick=()=>act(b,b.dataset.qremove,'remove'));
   const snap=JSON.stringify(d.items||[]);
   if(typeof window!=='undefined'&&typeof activePage!=='undefined'&&(d.items||[]).some(i=>!['imported','failed'].includes(i.state))){
     let polling=false;
@@ -11268,7 +12870,7 @@ const dbiTools=async(current)=>{
     <p>USB: <strong>${d.usb_ready?'ready':'not ready'}</strong>${d.usb_ready?'':' · '+esc(d.usb_message||'')}. Works on Linux, Windows and macOS; on Android the Switch cannot be reached over USB.</p>
     <p>${d.running?'Running':'Idle'}${d.message?' · '+esc(d.message):''}${d.sent_bytes?' · '+Math.round(d.sent_bytes/1048576)+' MB sent':''}</p>
     ${d.running?'<button class="btn small" id="dbi-stop">Stop</button>':''}`;
-  const stop=$('#dbi-stop'); if(stop)stop.onclick=async()=>{await j('/api/v1/switch/dbi/stop',{method:'POST'}).catch(()=>null);dbiTools(current);};
+  const stop=$('#dbi-stop'); if(stop)stop.onclick=async()=>{await outcome(j('/api/v1/switch/dbi/stop',{method:'POST'}),'Asked DBI to stop');dbiTools(current);};
   if(d.running)setTimeout(()=>{if(current())dbiTools(current);},3000);
 };
 const nszTools=async(current)=>{
@@ -11307,7 +12909,7 @@ RENDER.switch=async()=>{
         <p>${Number(summary.games)||0} applications · ${Number(summary.update_gaps)||0} update gaps · ${Number(summary.dlc_gaps)||0} known DLC gaps · ${Number(summary.unknown_to_titledb)||0} unknown versions</p>
         ${summary.scan_complete?'':'<p role="status">Scan incomplete: results may omit files.</p>'}
         ${Object.entries(data.scans||{}).map(([slug,v])=>(v.warnings||[]).map(w=>`<p role="status">${esc(slug)}: ${esc(w)}</p>`).join('')).join('')}
-        ${(data.items||[]).length?'':'<p>No tagged Switch dumps found. Supported files: NSP, NSZ, XCI, XCZ, NUP. A single [16-digit title ID] identifies each file; [v65536] supplies a version. Metadata downloads start only after a tagged file is found.</p>'}
+        ${(data.items||[]).length?'':'<p>No tagged Switch dumps found. Supported files: NSP, NSZ, XCI, XCZ, NUP. A single [16-digit title ID] identifies each file, in its own name or for updates in that of the game folder; [v65536] supplies a version. Metadata downloads start only after a tagged file is found.</p>'}
         <div id="switch-rows">${(data.items||[]).map(row=>`<article class="card"><h3>${esc(row.name||row.game)} <small>${esc(row.platform)}</small></h3>
           <code>${esc(row.base_tid)}</code><p>Update: <strong>${esc(row.update)}</strong> · installed ${esc(row.installed_version??'unknown')} / latest ${esc(row.latest_version??'unknown')}${row.base_present?'':' · base file missing'}</p>
           <p>${Number(row.dlc_installed)||0} installed DLC IDs · ${row.dlc_total===null?'catalogue coverage unknown':esc(row.dlc_total)+' known regional IDs'}${row.catalog_region?' ('+esc(row.catalog_region)+')':''}</p>
@@ -11318,47 +12920,69 @@ RENDER.switch=async()=>{
       $('#switch-refresh').onclick=()=>load(true);
       dbiTools(current);
       document.querySelectorAll('.dbi-send').forEach(button=>button.onclick=async()=>{
-        try{
-          await j('/api/v1/switch/dbi/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({platform:button.dataset.platform,files:[button.dataset.file]})});
-          toast('Offered to DBI: '+button.dataset.file);
-          if(current())dbiTools(current);
-        }catch(error){toast(error.message||'DBI could not start');}
+        const r=await outcome(j('/api/v1/switch/dbi/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({platform:button.dataset.platform,files:[button.dataset.file]})}),
+          'Offered to DBI: '+button.dataset.file,'DBI could not start');
+        if(r&&current())dbiTools(current);
       });
       document.querySelectorAll('.nsz-run').forEach(button=>button.onclick=async()=>{
         button.disabled=true;
-        try{
-          const d=button.dataset,payload={platform:d.platform,file:d.file,action:d.action};
-          if(d.to)payload.to=d.to;
-          await j(d.endpoint==='package'?'/api/v1/switch/package/run':'/api/v1/switch/nsz/convert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
-          toast('Queued: '+d.file);
-          if(current())nszTools(current);
-        }catch(error){if(current()){button.disabled=false;toast(error.message||'Could not queue that file');}}
+        const d=button.dataset,payload={platform:d.platform,file:d.file,action:d.action};
+        if(d.to)payload.to=d.to;
+        const r=await outcome(j(d.endpoint==='package'?'/api/v1/switch/package/run':'/api/v1/switch/nsz/convert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)}),
+          'Queued: '+d.file,'Could not queue that file');
+        if(!r)button.disabled=false;
+        else if(current())nszTools(current);
       });
       document.querySelectorAll('.pkg-merge').forEach(button=>button.onclick=async()=>{
         button.disabled=true;
-        try{
-          const d=button.dataset;
-          await j('/api/v1/switch/package/run',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'merge',platform:d.platform,files:JSON.parse(d.files),name:d.name,to:d.to})});
-          toast('Queued: '+d.name);
-          if(current())nszTools(current);
-        }catch(error){if(current()){button.disabled=false;toast(error.message||'Could not queue the merge');}}
+        const d=button.dataset;
+        const r=await outcome(j('/api/v1/switch/package/run',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'merge',platform:d.platform,files:JSON.parse(d.files),name:d.name,to:d.to})}),
+          'Queued: '+d.name,'Could not queue the merge');
+        if(!r)button.disabled=false;
+        else if(current())nszTools(current);
       });
       nszTools(current);
       document.querySelectorAll('.switch-ignore').forEach(button=>button.onclick=async()=>{
         button.disabled=true;
-        try{
-          await j('/api/v1/switch/ignore',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tid:button.dataset.tid,ignored:button.dataset.ignore==='true'})});
-          if(current())load();
-        }catch(error){if(current()){button.disabled=false;toast(error.message||'Could not save preference');}}
+        const r=await outcome(j('/api/v1/switch/ignore',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tid:button.dataset.tid,ignored:button.dataset.ignore==='true'})}),
+          'Preference saved','Could not save preference');
+        if(!r)button.disabled=false;
+        else if(current())load();
       });
     }catch(error){if(current())$('#page').innerHTML=`<p role="alert">${esc(error.message||'Switch report unavailable')}</p>`;}
   };
   await load();
 };
 
+// The API replaces the whole platform map, so profile changes go one at a time
+// and each `patch` is built from the settings ROMarr has at that moment, not the
+// page's copy: a change whose answer was lost may still have been made. A refusal
+// is not settings, so it never becomes SETTINGS. Requests are given up after a
+// while, or one without an answer would hold up every change behind it.
+let PROFILE_SAVES=Promise.resolve();
+const PROFILE_WAIT=15000;
+function saveProfiles(patch,done,platform=true){
+  const run=async()=>{
+    // Global defaults do not depend on the map, so they need no reading first.
+    if(platform){
+      const now=await j('/api/v1/config',{signal:AbortSignal.timeout(PROFILE_WAIT)}).catch(()=>null);
+      if(!now||now.error){toast(now?.error||'ROMarr did not answer. Try again in a moment.');return null;}
+      SETTINGS=now;
+    }
+    const saved=await outcome(j('/api/v1/config',{method:'PUT',signal:AbortSignal.timeout(PROFILE_WAIT),
+      headers:{'content-type':'application/json'},body:JSON.stringify(patch())}),done);
+    if(saved)SETTINGS=saved;
+    return saved;
+  };
+  return PROFILE_SAVES=PROFILE_SAVES.then(run,run);
+}
 RENDER.profiles=async()=>{
   const version=pageVersion;
   const alive=()=>activePage==='profiles'&&pageVersion===version;
+  // Coming back while a change is being saved must not show the old settings.
+  $('#page').innerHTML='<div class="empty">Loading…</div>';
+  await PROFILE_SAVES;
+  if(!alive())return;
   const plats=await j('/api/platforms').catch(()=>[]);
   if(!alive())return;
   plats.sort((a,b)=>a.name.localeCompare(b.name));
@@ -11366,6 +12990,24 @@ RENDER.profiles=async()=>{
   SETTINGS.platform_profiles=SETTINGS.platform_profiles||{};
   let currentPlat=RENDER._current_profile_platform||'';
 
+  // Save or revert the platform showing. A change can wait behind another one, so
+  // its form says so and stays locked until it is done, also when it is drawn
+  // again meanwhile: what was typed into it would be lost.
+  const saving=new Set();
+  const showSaving=()=>{
+    const on=saving.has(currentPlat);
+    document.querySelectorAll('#page [id^="prof-"]:not(#prof-sys-sel)').forEach(field=>field.disabled=on);
+    $('#prof-save-btn').textContent=on?'Saving…':'Save Profile';
+  };
+  const changeProfile=async(patch,done)=>{
+    const slug=currentPlat;
+    saving.add(slug); showSaving();
+    const saved=await saveProfiles(patch,done,Boolean(slug));
+    saving.delete(slug);
+    // Another platform being edited is left alone; a refusal keeps what was typed.
+    if(!alive()||currentPlat!==slug)return;
+    if(saved)renderProfileForm();else showSaving();
+  };
   const renderProfileForm=()=>{
     if(!alive())return;
     const isGlobal=!currentPlat;
@@ -11602,16 +13244,11 @@ RENDER.profiles=async()=>{
     if($('#prof-revert-btn')){
       $('#prof-revert-btn').onclick=async()=>{
         if(!confirm(`Revert ${platInfo.name} to global release profile defaults?`))return;
-        delete SETTINGS.platform_profiles[currentPlat];
-        const patch={platform_profiles:SETTINGS.platform_profiles};
-        SETTINGS=await j('/api/v1/config',{
-          method:'PUT',
-          headers:{'content-type':'application/json'},
-          body:JSON.stringify(patch)
-        });
-        if(!alive())return;
-        toast(`Reverted ${platInfo.name} to global defaults`);
-        renderProfileForm();
+        const slug=currentPlat;
+        await changeProfile(()=>{
+          const {[slug]:_,...kept}=SETTINGS.platform_profiles||{};
+          return {platform_profiles:kept};
+        },`Reverted ${platInfo.name} to global defaults`);
       };
     }
 
@@ -11659,6 +13296,7 @@ RENDER.profiles=async()=>{
       const formats=isGlobal?{}:parseFormats($('#prof-formats').value);
       if(isGlobal)$('#prof-formats').value.split('\n').forEach(line=>{const [slug,value]=line.split('=');if(slug&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug.trim()))formats[slug.trim()]=parseFormats(value||'');});
       const patch={};
+      let own=null;
       if(isGlobal){
         patch.video_standard=videoStandard;
         patch.video_standard_strict=videoStrict;
@@ -11679,8 +13317,7 @@ RENDER.profiles=async()=>{
         patch.allow_beta=beta;
         patch.allow_rom_hacks=hacks;
       } else {
-        SETTINGS.platform_profiles=SETTINGS.platform_profiles||{};
-        SETTINGS.platform_profiles[currentPlat]={
+        own={[currentPlat]:{
           video_standard:videoStandard,
           video_standard_strict:videoStrict,
           preferred_formats:formats,
@@ -11699,19 +13336,15 @@ RENDER.profiles=async()=>{
           required_terms:reqTerms,
           allow_beta:beta,
           allow_rom_hacks:hacks,
-        };
-        patch.platform_profiles=SETTINGS.platform_profiles;
+        }};
       }
 
-      SETTINGS=await j('/api/v1/config',{
-        method:'PUT',
-        headers:{'content-type':'application/json'},
-        body:JSON.stringify(patch)
-      });
-      if(!alive())return;
-      toast(`Saved ${isGlobal?'global':platInfo.name} release profile`);
-      renderProfileForm();
+      await changeProfile(()=>{
+        if(own)patch.platform_profiles={...SETTINGS.platform_profiles,...own};
+        return patch;
+      },`Saved ${isGlobal?'global':platInfo.name} release profile`);
     };
+    showSaving();
   };
 
   renderProfileForm();
@@ -11720,12 +13353,81 @@ RENDER.profiles=async()=>{
 RENDER.clients=async()=>{
   const opVer=pageVersion;
   const isCurrentClients=()=>activePage==='clients'&&pageVersion===opVer;
-  const [d,br,mdm]=await Promise.all([
+  const [d,br,mdm,dlPlugins]=await Promise.all([
     j('/api/v1/downloadclient'),
     j('/api/v1/downloadclient/browser').catch(()=>null),
     j('/api/v1/downloadclient/mdm').catch(()=>null),
+    j('/api/v1/downloaders/plugins').catch(()=>null),
   ]);
   if(!isCurrentClients()) return;
+  const installedDlSet=new Set((dlPlugins&&dlPlugins.installed_plugins)||[]);
+  const registeredTypes=new Set((dlPlugins&&dlPlugins.registered_client_types)||[]);
+  const dlPacks=[
+    {
+      slug:'downloaders',
+      name:'Download Clients',
+      desc:'External & desktop download adapters (qBittorrent, JDownloader 2, Transmission, Deluge, NZBGet, SABnzbd, pyLoad, Gopeed, aria2).',
+      repo:'https://git.moveweight.com/BlizzHacker/rom-hub-downloaders',
+      quick:[['jdownloader','+ JDownloader 2'],['qbittorrent','+ qBittorrent'],['transmission','+ Transmission'],['pyload','+ pyLoad'],['gopeed','+ Gopeed']],
+    },
+    {
+      slug:'hosters',
+      name:'File Hosters & Debrid',
+      desc:'Debrid & direct file-host routes (Real-Debrid, AllDebrid, TorBox, EasyDebrid, MegaDebrid, 1fichier, Rapidgator).',
+      repo:'https://git.moveweight.com/BlizzHacker/rom-hub-hosters',
+      quick:[['realdebrid','+ Real-Debrid'],['alldebrid','+ AllDebrid'],['torbox','+ TorBox'],['easydebrid','+ EasyDebrid']],
+    },
+    {
+      slug:'usenet',
+      name:'Usenet (NNTP / NZB)',
+      desc:'Pure-Python built-in NNTP/NZB engine plus NZBGet and SABnzbd.',
+      repo:'https://git.moveweight.com/BlizzHacker/rom-hub-usenet',
+      quick:[['nzbget','+ NZBGet'],['sabnzbd','+ SABnzbd'],['builtin_nzb','+ Built-in NNTP']],
+    },
+    {
+      slug:'mdm',
+      name:'Mister Download Manager',
+      desc:'Standalone multi-connection Direct HTTP & BitTorrent engine.',
+      repo:'https://git.moveweight.com/BlizzHacker/rom-hub-mdm',
+      quick:[['mdm_http','+ MDM HTTP'],['mdm_torrent','+ MDM Torrent']],
+    },
+    {
+      slug:'torrents',
+      name:'Torrent & Magnet Routing',
+      desc:'Modular torrent & magnet delivery plugin with tracker health and selective collection routing.',
+      repo:'https://git.moveweight.com/BlizzHacker/rom-hub-torrents',
+      quick:[['qbittorrent','+ qBittorrent'],['deluge','+ Deluge'],['rqbit','+ rqbit']],
+    },
+  ];
+  const dlPluginsCard=`<div class="card" id="dl-plugins-card" style="margin-bottom:14px">
+    <div class="row" style="margin-bottom:8px">
+      <h3 style="margin:0">Downloader Plugins</h3>
+      ${dlPlugins&&dlPlugins.plugin_only_mode?'<span class="pill" style="color:var(--ok)">Plugin-Only Mode Active</span>':''}
+      <a class="btn ghost" href="#hub" style="margin-left:auto">Open Plugin Hub</a>
+    </div>
+    <p class="help" style="margin-bottom:10px">Install or update modular downloader packs from ROM Hub, then add any supported client in one click.</p>
+    ${dlPlugins&&dlPlugins.plugin_only_mode?'<p class="help" style="margin:-4px 0 10px">Store-compliant plugin-only mode is active: install any downloader pack below to enable download clients.</p>':''}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">
+      ${dlPacks.map(pk=>{
+        const isInstalled=installedDlSet.has(pk.slug);
+        const canQuick=isInstalled||!(dlPlugins&&dlPlugins.app_store_mode);
+        const availQuick=pk.quick.filter(([t])=>!registeredTypes.size||registeredTypes.has(t));
+        return `<div class="panel-note" style="margin:0;display:flex;flex-direction:column;gap:8px;justify-content:space-between">
+          <div>
+            <div class="row" style="gap:6px;margin-bottom:4px">
+              <b>${esc(pk.name)}</b>
+              <span class="pill" style="margin-left:auto;${isInstalled?'color:var(--ok)':''}">${isInstalled?'Installed':'Plugin available'}</span>
+            </div>
+            <div class="help" style="margin:0">${esc(pk.desc)}</div>
+          </div>
+          <div class="row" style="flex-wrap:wrap;gap:6px">
+            ${!isInstalled?`<button class="btn ghost dl-plugin-install" data-slug="${esc(pk.slug)}" data-repo="${esc(pk.repo)}">Install ${esc(pk.name)}</button>`:''}
+            ${canQuick?availQuick.map(([t,lbl])=>`<button class="btn ghost dl-quick-add" data-type="${esc(t)}">${esc(lbl)}</button>`).join(''):''}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
   const state=c=>!c.configured?'<span class="dot"></span>not configured'
     :c.ok?'<span class="dot up"></span>connected'
     :'<span class="dot down"></span>unreachable';
@@ -11755,10 +13457,11 @@ RENDER.clients=async()=>{
            clients in one place.</div>`
         :''}
   </div>`:'';
-  $('#page').innerHTML=`<div class="card">
+  $('#page').innerHTML=dlPluginsCard+`<div class="card">
     <div class="row" style="margin-bottom:12px">
       <h3 style="margin:0">Download Clients</h3>
       <button class="btn ghost" id="c-quick-builtin" style="margin-left:auto">1-Click Enable Direct HTTP &amp; ROM Hub</button>
+      <button class="btn ghost" id="c-refresh-test">Test All</button>
       <button class="btn sp" id="c-add">Add</button>
     </div>
     <p class="help">Connect a download client or enable the built-in Direct HTTP &amp; ROM Hub engines in one click.</p>
@@ -11800,6 +13503,39 @@ RENDER.clients=async()=>{
     +'A stalled download is only replaced when both the blocklist and timeout are enabled.</p>');
   wireInlineConfig('download-handling-settings');
   $('#c-add').onclick=()=>addItem('downloadclient');
+  const testAllBtn=$('#c-refresh-test');
+  if(testAllBtn) testAllBtn.onclick=async()=>{
+    testAllBtn.disabled=true; testAllBtn.textContent='Testing…';
+    try{
+      if(isCurrentClients()) await RENDER.clients();
+    }catch(_){
+      testAllBtn.disabled=false; testAllBtn.textContent='Test All';
+    }
+  };
+  document.querySelectorAll('.dl-quick-add').forEach(btn=>{
+    btn.onclick=()=>editItem('downloadclient',{type:btn.dataset.type},()=>{
+      if(isCurrentClients()) RENDER.clients();
+    });
+  });
+  document.querySelectorAll('.dl-plugin-install').forEach(btn=>{
+    btn.onclick=async()=>{
+      const orig=btn.textContent;
+      btn.disabled=true; btn.textContent='Installing…';
+      try{
+        const ir=await j('/api/v1/hub/source/install',{method:'POST',headers:{'content-type':'application/json'},
+          body:JSON.stringify({url:btn.dataset.repo})});
+        if(ir&&ir.ok){
+          toast('Installed '+btn.dataset.slug+' plugin');
+          if(isCurrentClients()) RENDER.clients();
+          return;
+        }
+        toast((ir&&ir.error)||('Could not install '+btn.dataset.slug));
+      }catch(err){
+        toast((err&&err.message)||('Could not install '+btn.dataset.slug));
+      }
+      btn.disabled=false; btn.textContent=orig;
+    };
+  });
   const quickBtn=$('#c-quick-builtin');
   if(quickBtn) quickBtn.onclick=async()=>{
     quickBtn.disabled=true; quickBtn.textContent='Enabling…';
@@ -12022,14 +13758,17 @@ RENDER.indexers=async()=>{
   </div>
   ${(d.proxied||[]).length?`<div class="card"><h3>Via Prowlarr</h3>
     <p class="help">Managed in Prowlarr, shown here read-only. Add or remove
-      them there and they appear or disappear from this list.</p>
+      them there and they appear or disappear from this list. Searched says which
+      ones ROMarr searches: those enabled in Prowlarr, narrowed to the Prowlarr
+      Indexer IDs on the Prowlarr entry when it has some.</p>
     <div class="row" style="justify-content:flex-end;margin-bottom:10px">
       <button class="btn ghost" id="i-diagnose">Test indexers</button></div>
     <table><thead><tr><th>Indexer</th><th>Protocol</th><th>Categories</th>
-      <th>Enabled</th></tr></thead><tbody>
+      <th>Enabled</th><th>Searched</th></tr></thead><tbody>
       ${d.proxied.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.protocol)}</td>
         <td style="color:var(--dim)">${esc((i.categories||[]).join(', ')||'—')}</td>
         <td><span class="dot ${i.enable?'up':'down'}"></span>${i.enable?'yes':'no'}</td>
+        <td><span class="dot ${i.searched?'up':'down'}"></span>${i.searched?'yes':'no'}</td>
         </tr>`).join('')}</tbody></table></div><div id="i-diagnostics"></div>`
     :(d.error?`<div class="card"><h3>Via Prowlarr</h3>
         <p class="help" style="color:var(--warn)">${esc(d.error)}</p></div>`:'')}`;
@@ -12391,8 +14130,8 @@ RENDER.general=async()=>{
     OIDC signature verification setting: <b>${SETTINGS.oidc_signature_verification_requested===false
       ?'Disabled':'Enabled'}</b> (read-only).
     ${SETTINGS.oidc_signature_verification_requested===false
-      ?' Warning: ROMarr is not checking token signatures. Re-enable verification in your server configuration.'
-      :' Asymmetric signatures require the cryptography package. Without it, eligible HTTPS providers use TLS channel trust instead.'}</div>`
+      ?' Warning: OIDC sign-in is blocked. Set ROMARR_OIDC_VERIFY_SIGNATURE=true in the server environment (it overrides saved settings), then restart or redeploy ROMarr.'
+      :' Asymmetric signatures require the cryptography package. ROMarr rejects tokens it cannot verify.'}</div>`
   +chk('oidc_enabled','Enable OIDC sign-in',SETTINGS.oidc_enabled)
   +fld('oidc_display_name','Button label',SETTINGS.oidc_display_name||'SSO',
        'text','placeholder="Authentik"')
@@ -12581,9 +14320,11 @@ RENDER.general=async()=>{
       }
     };
     wireLancachePrefill();
-    j('/api/v1/system/storage').then(st=>{const n=$('#g-storage');if(n)n.textContent=
+    j('/api/v1/system/storage').then(st=>{const n=$('#g-storage');
+      if(n&&activePage==='general'&&pageVersion===opVer)n.textContent=
       'State: '+(st.state||'')+' · Cache: '+((st.cache||{}).backend||'memory')
-      +((st.cache||{}).error?' ('+st.cache.error+')':'');}).catch(()=>{});
+      +((st.cache||{}).error?' ('+st.cache.error+')':'')
+      +(st.taken_over?' · Not saving: another ROMarr has taken over this database.':'');}).catch(()=>{});
     $('#g-key').onclick=async()=>{
       const d=await j('/api/v1/system/apikey',{headers:{'X-ROMarr-Password':$('#g-security-password').value,'X-ROMarr-TOTP':$('#g-security-totp').value}}).catch(()=>({}));
       clearSecurity();
@@ -12686,6 +14427,7 @@ RENDER.status=async()=>{
       :'Nothing loaded'
     :retro.problem;
   const retroDetails=[hostTarget(retro),retroActivity].filter(Boolean).join(' — ');
+  const hasGgLib=(h.libraries||[]).some(l=>String(l.type||'').toLowerCase()==='ggrequestz');
   const connectionRows=[
     row('Prowlarr',false,h.prowlarr_url,h.prowlarr?'Configured':'Not configured'),
     ...(h.clients||[]).map(c=>row(c.name,c.ok,c.url||c.save_path,
@@ -12701,7 +14443,7 @@ RENDER.status=async()=>{
         })
       : [row('RomM',h.romm,h.romm_url,h.romm_url?undefined:'Not configured'),
          row('ROM library',h.library,h.library_path)]),
-    row('GG Requestz page',g.ok,g.url,g.configured?undefined:'Not configured'),
+    ...(hasGgLib ? [] : [row('GG Requestz page',g.ok,g.url,g.configured?undefined:'Not configured')]),
     row('Stream server',false,h.stream_url,h.stream_url?'Configured':'Not configured'),
     row('ClamAV',clamav.ok,clamav.configured?clamav.address:'Enable in Media Management',
       clamav.configured?undefined:'Not configured'),
@@ -12710,7 +14452,8 @@ RENDER.status=async()=>{
     row(moonlight.kind_label||'Moonlight host',moonlight.ok,hostTarget(moonlight),
       moonlight.configured?undefined:'Not configured'),
   ];
-  $('#page').innerHTML=`<div class="card status-connections"><div class="status-connections-head"><h2>Connections</h2>
+  $('#page').innerHTML=`<section class="card dlm-card" id="status-dl-monitor" aria-label="Download Monitor"></section>
+    <div class="card status-connections"><div class="status-connections-head"><h2>Connections</h2>
     ${advancedToggleMarkup('status')}</div><p class="help">See the <a href="#health" data-go="health">Health page</a> for troubleshooting.</p><table role="table" aria-label="Connections"><tbody role="rowgroup">
     ${connectionRows.join('')}
     </tbody></table></div>
@@ -12721,7 +14464,7 @@ RENDER.status=async()=>{
       <div id="status-dat-games"><b>${h.dat_games||0}</b><span>Games in DATs</span></div>
       <div><b>${h.events}</b><span>History events</span></div>
       <div><b>${esc(h.uptime)}</b><span>Uptime</span></div>
-    </div><p class="help"><a href="https://github.com/snapetech-org/ROMarrNG/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy policy</a> · <a href="https://github.com/snapetech-org/ROMarrNG/issues">Contact support</a> · <a href="https://github.com/snapetech-org/ROMarrNG/issues" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="https://github.com/snapetech-org/ROMarrNG" target="_blank" rel="noopener noreferrer">Project</a> · <a href="https://github.com/snapetech-org/ROMarrNG" target="_blank" rel="noopener noreferrer">GitHub</a></p></div>
+    </div><p class="help"><a href="https://github.com/snapetech-org/ROMarrNG/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy policy</a> · <a href="https://github.com/snapetech-org/ROMarrNG/issues">Contact support</a> · <a href="https://discord.gg/ZVzTpDjNV7" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="https://github.com/snapetech-org/ROMarrNG" target="_blank" rel="noopener noreferrer">Project</a> · <a href="https://github.com/snapetech-org/ROMarrNG" target="_blank" rel="noopener noreferrer">GitHub</a></p></div>
     <section class="card status-advanced" id="status-advanced-card" aria-labelledby="status-advanced-heading" hidden><h3 id="status-advanced-heading">Advanced Options</h3>
     <div class="card status-section"><h3>Backup and Export</h3>
     <div class="status-action-group"><div><p class="help">Download a backup or restore settings from a file. The standard backup excludes credentials. If state encryption is enabled, credential backups are encrypted and need the original key, which is not included.</p></div>
@@ -12776,6 +14519,9 @@ RENDER.status=async()=>{
     </section>`;
 
   bindAdvancedToggle('status',current);
+  if(typeof mountDownloadMonitor==='function'&&$('#status-dl-monitor')){
+    mountDownloadMonitor($('#status-dl-monitor'),{current,compact:false});
+  }
   wireGGRequestz();
   wireMoonlight(current);
 
@@ -13184,7 +14930,9 @@ RENDER.platforms=async()=>{
 // Every other *arr shows you a list of blocked releases. This shows why each
 // one is blocked, which is the only form of the answer anybody can act on.
 RENDER.blocklist=async()=>{
+  const here=samePage();
   const d=await j('/api/v1/blocklist').catch(()=>({items:[]}));
+  if(!here())return;
   const items=d.items||[];
   const when=regionalEpochDateTime;
   $('#page').innerHTML='<div class="card"><h3>Blocklist '
@@ -13206,10 +14954,10 @@ RENDER.blocklist=async()=>{
     +'</div>';
   $('#page').querySelectorAll('button[data-un]').forEach(b=>b.onclick=async()=>{
     b.disabled=true;
-    const d=await j('/api/v1/blocklist/'+encodeURIComponent(b.dataset.un),{method:'DELETE'}).catch(()=>({}));
-    if(d.message) toast(d.message);
+    await outcome(j('/api/v1/blocklist/'+encodeURIComponent(b.dataset.un),{method:'DELETE'}),
+      r=>r.message||'Unblocked','Could not unblock that release');
     refreshCounts();
-    RENDER.blocklist();
+    if(here())RENDER.blocklist();
   });
 };
 
@@ -13664,6 +15412,7 @@ RENDER.emulators=async()=>{
     try{
       const r=await j('/api/v1/systems/directories',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({bios_dir:$('#dir-bios').value,saves_dir:$('#dir-saves').value,emulators_dir:$('#dir-emus').value})});
+      if(r.error)throw new Error(r.error);
       if(current()){out.textContent='Saved folders.\n'+JSON.stringify(r.directories,null,2);await loadSystemsAndStorefronts();}
     }catch(e){if(current())out.textContent=e.message;}
   };
@@ -13910,9 +15659,12 @@ let CAL={view:'releases',month:'',day:''};
 RENDER.calendar=async()=>{
   const version=pageVersion;
   const current=()=>activePage==='calendar'&&pageVersion===version;
-  const view=ROUTE_ARGS[0]==='giveaways'?'giveaways':CAL.view;
+  const downloadsEnabled=$('#page')?.dataset?.downloadsEnabled!=='0';
+  const requestedView=ROUTE_ARGS[0]==='giveaways'?'giveaways':CAL.view;
+  const view=!downloadsEnabled&&requestedView==='giveaways'?'releases':requestedView;
   const views=[['releases','Anniversaries'],['added','Added'],['updated','Updated'],
-               ['upcoming','Upcoming releases'],['giveaways','Giveaways']];
+               ['upcoming','Upcoming releases'],['giveaways','Giveaways']]
+    .filter(([id])=>downloadsEnabled||id!=='giveaways');
   const tabs='<div class="row" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">'
     +views.map(([id,label])=>'<button class="btn '+(id===view?'':'ghost')
       +'" data-calview="'+id+'" aria-pressed="'+(id===view)+'">'+label+'</button>').join('')+'</div>';
@@ -14185,6 +15937,80 @@ const SETUP={step:0,mode:'organize',initialized:false,picked:false,automatic:fal
 const setupDatState=state=>state.dat_loading
   ?'<p class="help"><b>Loading DATs…</b> Verification starts when they are ready.</p>'
   :(state.dat_loaded?'<p class="help"><b>'+fmt(state.dat_loaded)+' DAT(s) loaded</b> · '+fmt(state.dat_games)+' games</p>':'');
+
+
+const SETUP_INTEGRATION_GUIDES=[
+  ['Prowlarr','Search','indexers','Prowlarr finds releases; your separately configured download client retrieves files. Add Prowlarr under Indexers. Enter the address ROMarr can reach and its API key in the existing form, then press Test before saving. Use the container service name on a shared private Docker network; localhost inside ROMarr is not another container.','https://wiki.servarr.com/en/prowlarr/quick-start-guide'],
+  ['Newznab, Torznab and Hydra Launcher','Search','indexers','Connect a source you already use. Test it in Indexers and confirm you have a download client that supports its protocol.'],
+  ['qBittorrent, other torrent clients and Usenet clients','Downloads','clients','Choose your existing client. Use its connection test and make sure the completed-download path is visible to ROMarr.'],
+  ['Direct HTTP and ROM Hub','Downloads','clients','Review the existing installer or plugin choices in Download Clients and Plugins. This guide does not enable any engine, source or download.'],
+  ['RomM, folder libraries and companion servers','Libraries','libraries','Use a folder or select your supported server in Libraries, then use Test before saving. Open the RomM and ROM Hub setup card for a private Compose plan.'],
+  ['GG Requestz','Requests','status','Open System Status, select Show Advanced, then find GG Requestz Webhook. A configured link does not prove request delivery.','https://github.com/XTREEMMAK/ggrequestz/blob/main/docs/setup/QUICKSTART.md'],
+  ['Notifications and external connections','Optional','connections','Choose a supported connection and use its test if available. Do not enable events until you have confirmed their destination.'],
+  ['Emulators','Optional','emulators','Review supported runtimes and host-specific installation options; choose a runtime and test with a ROM you already own.'],
+  ['Cloud and file hosts','Optional','cloud','Review the provider login and file access needed before connecting. Skip this if your library and downloads are local.'],
+  ['AI agents','Optional','agents','Review available agent options separately; no agent or model is enabled by this guide.']
+];
+function guidedExternalIntegrations(){
+  return '<details class="panel-note" style="margin:12px 0"><summary>Connect Prowlarr and other integrations</summary>'
+    +'<p class="help">Connection guide only. Open an existing settings page to configure and test one integration at a time. Nothing is installed, connected or enabled here.</p>'
+    +'<ul>'+SETUP_INTEGRATION_GUIDES.map(([name,kind,page,steps,docs])=>'<li style="margin:10px 0"><b>'+esc(name)+'</b> <span class="pill">'+esc(kind)+'</span>'
+    +'<p class="help">'+esc(steps)+'</p><a class="btn ghost" href="#'+esc(page)+'">Open '+esc(name)+' settings</a>'
+    +(docs?' <a class="btn ghost" href="'+esc(docs)+'" target="_blank" rel="noopener noreferrer">Official setup guide</a>':'')+'</li>').join('')
+    +'</ul></details>';
+}
+
+function guidedRommSetup(hubAvailable,ggConfigured){
+  const guide=[
+    'ROMarr + RomM + ROM Hub: single-user Docker Compose setup',
+    '',
+    '1. On a Docker host you manage, start from the official RomM Quick Start:',
+    '   https://docs.romm.app/latest/getting-started/quick-start/',
+    '   Pick a published RomM release: https://github.com/rommapp/romm/releases',
+    '   Use the Compose example from that release, not a different release or a floating latest tag.',
+    '   Record the RomM, database and cache image tags or digests before you start.',
+    '',
+    '2. Keep the database and cache on the Compose network: do not publish their ports.',
+    '   For same-host browser access only, bind RomM as 127.0.0.1:3000:8080.',
+    '   For container-to-container access, place both apps on a trusted shared Docker network.',
+    '   Use the RomM service name and container port from inside ROMarr (e.g. http://romm:8080).',
+    '   If accessing across hosts, use a trusted private HTTPS endpoint; do not expose raw service ports.',
+    '   Set unique database credentials and a separate RomM app secret per the official guide.',
+    '   Keep secrets in local configuration, outside source control; never paste them into a URL.',
+    '',
+    '3. Review the mounts and start Compose yourself only after checking the configuration.',
+    '   Mount the same ROM library into both apps. Different container paths are OK; enter',
+    '   the path ROMarr can see and grant writes only if you want ROMarr to import.',
+    '   Sign in to RomM, then in ROMarr open Libraries, choose RomM, enter its address,',
+    '   and use Test before saving. Enter credentials only in the connection form.',
+    '',
+    '4. In ROMarr open Plugins. If ROM Hub is missing, use the installation instructions there.',
+    '   Browse a trusted catalog, review the source and requested permissions, then install only',
+    '   what you choose. If using plugins for downloads, configure the ROM Hub download client',
+    '   and press Test. Manual downloads remain a separate choice.',
+    '   ROM Hub source and release history: https://github.com/BlizzHacker/rom-hub',
+    '',
+    'This plan does not deploy services, create credentials, test hosts, or install any plugins.'
+  ].join('\n');
+  return '<details class="panel-note" style="margin:12px 0"><summary>Set up RomM and ROM Hub</summary>'
+    +'<p class="help">Start with a private Docker Compose deployment, or connect a RomM server you already run. Opening this guide changes nothing.</p>'
+    +'<ol><li>Choose a published RomM version and follow its official Docker Compose guide. Keep database and cache ports private; generate credentials separately.</li>'
+    +'<li>Open Libraries, select RomM, and use Test before saving. From a container, use the service address it can reach, not its own localhost.</li>'
+    +'<li>'+ (hubAvailable?'ROM Hub is available.':'ROM Hub is not detected here; open Plugins for installation instructions.')
+    +' Review plugin source and permissions before installing. Use Download Clients to test a ROM Hub client if you want downloads.</li></ol>'
+    +'<div class="row" style="flex-wrap:wrap;gap:8px">'
+    +'<a class="btn ghost" href="data:text/plain;charset=utf-8,'+encodeURIComponent(guide)+'" download="romarr-romm-setup.txt">Download setup plan</a>'
+    +'<a class="btn ghost" href="#libraries">Open Libraries</a><a class="btn ghost" href="#hub">Open Plugins</a>'
+    +'<a class="btn ghost" href="#clients">Open Download Clients</a></div>'
+    +'<details class="panel-note" style="margin:12px 0"><summary>Read or copy setup plan</summary>'
+    +'<textarea aria-label="RomM setup plan" readonly rows="12" style="box-sizing:border-box;width:100%">'+esc(guide)+'</textarea></details>'
+    +'<h4>Optional: GG Requestz</h4><p class="help">'
+    +(ggConfigured?'Service link configured. Request delivery has not been verified.':'Service link not configured. You can skip GG Requestz.')
+    +' After deploying GG Requestz, open System Status, select Show Advanced, then find GG Requestz Webhook. This guide does not copy or display credentials.</p>'
+    +'<div class="row" style="flex-wrap:wrap;gap:8px"><a class="btn ghost" href="#status">Open System Status</a>'
+    +'<a class="btn ghost" href="https://github.com/XTREEMMAK/ggrequestz/blob/main/docs/setup/QUICKSTART.md" target="_blank" rel="noopener noreferrer">GG Requestz Quick Start</a></div></details>';
+}
+
 RENDER.setup=async()=>{
   const version=typeof pageVersion==='number'?pageVersion:null;
   const current=()=>version===null||(version===pageVersion&&activePage==='setup');
@@ -14245,13 +16071,17 @@ RENDER.setup=async()=>{
       +'<div class="pick"><button data-setup-mode="organize" '+(profileLocked?'disabled':'')+' aria-pressed="'+(!mustChoose&&SETUP.mode==='organize')+'">ROMarr Lite - I already have ROMs<small>Organize, import, and verify files you already have. Starts with a library-focused menu; you can reveal integration tools at any time.</small></button>'
       +'<button data-setup-mode="download" '+(profileLocked?'disabled':'')+' aria-pressed="'+(!mustChoose&&SETUP.mode==='download')+'">ROMarr Full - Find and download games<small>Choose a library, download client, and search sources. Nothing connects or starts downloading just because you choose Full.</small></button></div>'
       +'<p class="help" style="margin-top:16px"><b>ROMarr finds, checks and organizes games.</b> Your emulator plays them. <b>RomM</b> is an optional library frontend with playback support for supported systems. If you already use Sonarr or Radarr, the search-and-import workflow will feel familiar.</p>';
-    content+='<div class="row" style="margin:12px 0 16px"><a class="btn ghost" href="#libraries">I already use RomM — connect my library</a></div><p class="help">New to emulators? Start with one system and a game file you already have. You can use this guide without an indexer, plugins or a RomM server.</p><p class="help">If a full ROMarr server feels like a bit much, you’re always welcome to use our <a href="https://github.com/snapetech-org/ROMarrNG-qbittorrent-plugin" target="_blank" rel="noopener noreferrer">standalone qBittorrent plugin ↗</a> directly with qBittorrent instead.</p>';
+    content+=guidedRommSetup(state.hub_available,state.ggrequestz_configured)+guidedExternalIntegrations()
+      +'<div class="row" style="margin:12px 0 16px"><a class="btn ghost" href="#libraries">I already use RomM — connect my library</a></div>'
+      +'<p class="help">New to emulators? Start with one system and a game file you already have. You can use this guide without an indexer, plugins or a RomM server.</p>'
+      +'<p class="help">If a full ROMarr server feels like a bit much, you’re always welcome to use our <a href="https://github.com/snapetech-org/ROMarrNG-qbittorrent-plugin" target="_blank" rel="noopener noreferrer">standalone qBittorrent plugin ↗</a> directly with qBittorrent instead.</p>';
   }else if(active===1){
     content='<h3>Where should your ROMs live?</h3><p class="help">Use a plain folder, or connect RomM, Jellyfin / JellyEmu, Gaseous, Retrom, or another supported library. Your existing files stay in place when you add a library.</p>'
       +added(state.libraries)
       +'<div class="row">'+action('setup-folder','Use a folder')+action('setup-library','Connect a library server')+'</div>'
       +'<p class="help">Choose the path ROMarr can see, such as <code>/roms</code>. If you use Docker, mount your ROM folder into the container first. Use <b>Test</b> in the form to check the path before saving.</p>'
       +'<p class="help">You can preview files in <a href="#manualimport">Manual Import</a> before copying them into your library. Review the platform and destination first. DAT-verified single files can use the canonical name; multi-file disc sets keep their referenced filenames.</p>'
+      +guidedRommSetup(state.hub_available,state.ggrequestz_configured)
       +'<h4 style="margin-top:20px">New to RomM? Set up a beautiful self-hosted library</h4>'
       +'<p class="help"><b><a href="https://romm.app" target="_blank" rel="noopener">RomM</a></b> is an open-source, self-hosted ROM manager and browser player that pairs seamlessly with ROMarr. Every verified game you organize can trigger a RomM library scan automatically with box art, metadata, saves, and handheld companions (Argosy, Grout, Playnite). <i>ROMarrNG is independently maintained and is not affiliated with or endorsed by the RomM team.</i></p>'
       +'<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">'
@@ -14275,6 +16105,7 @@ RENDER.setup=async()=>{
     content='<h3>Where should ROMarr search?</h3><p class="help">For Usenet, a <b>Newznab indexer</b> finds NZB release listings. Your provider supplies the files, and your download client retrieves them. A provider login alone does not add search results.</p>'
       +added(state.indexers)+'<div class="row">'+action('setup-newznab','Add a Usenet indexer')
       +action('setup-prowlarr','Connect Prowlarr')+action('setup-indexer','Other indexers')+'</div>'
+      +guidedExternalIntegrations()
       +'<p class="help">Use the indexer’s URL and API key, then press <b>Test</b>. Prowlarr is optional if you want to manage several indexers. Torrent sources use Torznab; you can use Usenet without a torrent indexer.</p>'
       +'<p class="help"><b>No indexer account?</b> A Hydra Launcher source is a public list that needs no key. <a href="#indexers">Indexers → Hydra Launcher sources</a> checks one and tells you which download client it needs before you save it.</p>'
       +'<p class="help">Game coverage varies. In <a href="#search">Interactive Search</a>, try one title your source lists before adding a large Wanted list. No results and a failed download need different checks.</p>'
@@ -14429,7 +16260,7 @@ async function renderSetupQuickStart(current){
   // The question a capable new self-hoster actually asked: "if I host ROMs,
   // where do I play them?" ROMarr acquires and files; something else plays.
   // Saying so plainly beats implying ROMarr is a frontend it is not.
-  const [status,setup,libs,plat]=await Promise.all([
+    const [status,setup,libs,plat,config]=await Promise.all([
     j('/api/v1/system/status').catch(()=>({})),
     j('/api/v1/setup/status').catch(()=>({})),
     j('/api/v1/library').catch(()=>({items:[]})),
@@ -14650,7 +16481,9 @@ RENDER.collections=async()=>{
   const current=()=>activePage==='collections'&&pageVersion===version;
   const st=await j('/api/v1/collection').catch(()=>({dats:[],batches:[]}));
   if(!current())return;
-  const sourceState=await j('/api/v1/collection/source?all=1').catch(()=>({torrents:[],jobs:[]}));
+  const downloadsEnabled=$('#page')?.dataset?.downloadsEnabled!=='0';
+  const sourceState=downloadsEnabled
+    ? await j('/api/v1/collection/source?all=1').catch(()=>({torrents:[],jobs:[]})) : {};
   if(!current())return;
   const allSources=sourceState.torrents||[];
   const sourceTorrents=allSources.filter(t=>t.game!==false)
@@ -14736,7 +16569,7 @@ RENDER.collections=async()=>{
       :collectionsNoDat())
     +'<div id="cres" style="margin-top:16px"></div></div>'
     +arcadeRebuildCard(st)
-    +'<details class="adv" style="margin-top:16px"><summary>Advanced: Fill a set from a whole-set torrent you already have (optional)</summary>'
+    +(downloadsEnabled?'<details class="adv" style="margin-top:16px"><summary>Advanced: Fill a set from a whole-set torrent you already have (optional)</summary>'
     +'<div class="card" style="margin-top:8px"><h3>Fill a set from a torrent you already have (optional)</h3>'
     +(sourceState.errors||[]).map(error=>'<div class="panel-note panel-warn">'+esc(error)+'</div>').join('')
     +(hiddenSources>0
@@ -14776,8 +16609,8 @@ RENDER.collections=async()=>{
     +'<div id="cbatch"></div></div>'
     +inlineConfig('collection-schedule-settings','Collection schedule',
       fld('collection_batch_interval_minutes','Minutes between automatic set passes',passMinutes,
-        'number','required min="1" max="2147483647" step="1"'));
-  wireInlineConfig('collection-schedule-settings',saved=>{
+        'number','required min="1" max="2147483647" step="1"')):'');
+  if(downloadsEnabled)wireInlineConfig('collection-schedule-settings',saved=>{
     $('#collection-pass-minutes').textContent=String(saved.collection_batch_interval_minutes);
   });
   wireArcadeRebuild(current);
@@ -14837,20 +16670,22 @@ RENDER.collections=async()=>{
     cb.querySelectorAll('.cstep').forEach(el=>el.onclick=async e=>{
       const id=e.target.closest('tr').dataset.id;
       e.target.disabled=true; e.target.textContent='Running…';
-      await j('/api/v1/collection/step',{method:'POST',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+      const r=await outcome(j('/api/v1/collection/step',{method:'POST',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({id})}));
+      if(r)toast(r.message||r.waiting||(r.paused?'Set paused':'Next titles requested'));
       drawBatches();
     });
     cb.querySelectorAll('.cact').forEach(el=>el.onclick=async e=>{
       const id=e.target.closest('tr').dataset.id, action=e.target.dataset.a;
       if(action==='cancel'&&!confirm('Remove this set from the list? Titles already requested stay requested.')) return;
-      await j('/api/v1/collection/control',{method:'POST',
+      await outcome(j('/api/v1/collection/control',{method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({id:id,action:action})});
+        body:JSON.stringify({id:id,action:action})}),
+        {pause:'Set paused',resume:'Set resumed',retry:'Failed titles will be tried again',cancel:'Set removed'}[action]);
       drawBatches();
     });
   };
-  drawBatches();
+  if(downloadsEnabled)drawBatches();
 
   let sourceJobsSeq=0;
   const drawSourceJobs=async()=>{
@@ -14900,7 +16735,7 @@ RENDER.collections=async()=>{
       drawSourceJobs();
     });
   };
-  drawSourceJobs();
+  if(downloadsEnabled)drawSourceJobs();
   const sourceSelect=$('#csrc-torrent');
   const sourcePlanButton=$('#csrc-plan');
   const sourcePlatform=$('#cplat');
@@ -15020,7 +16855,7 @@ RENDER.collections=async()=>{
     const d=await j('/api/v1/collection/plan?'+q).catch(()=>({error:'plan failed'}));
     if(!current()||seq!==cplanSeq)return;
     if(d.error){out.innerHTML='<div class="panel-note panel-warn">'+esc(d.error)+'</div>';return;}
-    out.innerHTML=collectionsPlanHtml(d,previewPolicy.platform,passMinutes);
+    out.innerHTML=collectionsPlanHtml(d,previewPolicy.platform,passMinutes,downloadsEnabled);
     wireCollectionPlanRows(out,d.titles);
     const startBtn=$('#cstart');
     if(!startBtn)return;
@@ -15092,7 +16927,7 @@ function collectionsNoDat(){
     +'<p class="help" style="margin:10px 0 0"><a href="'+COLLECTIONS_GUIDE+'" target="_blank" rel="noopener">'
     +'Read the Collections guide</a></p></div>';
 }
-function collectionsPlanHtml(d,platform,passMinutes){
+function collectionsPlanHtml(d,platform,passMinutes,downloadsEnabled=true){
   const c=d.counts;
   const scan=d.library_scan;
   const scanned=scan?(scan.folders||[]).map(f=>{
@@ -15107,7 +16942,9 @@ function collectionsPlanHtml(d,platform,passMinutes){
     +(hint?' title="'+esc(hint)+'"':'')+'>'
     +'<div style="font-size:22px;font-weight:600;color:'+colour+'">'+n+'</div>'
     +'<div class="help" style="margin:0">'+label+'</div></div>';
-  const action=c.missing
+  const action=!downloadsEnabled&&c.missing
+    ? '<p class="help">A download plugin is required to request missing games.</p>'
+    : c.missing
     ?(platform
       ?'<div class="row" style="align-items:center;gap:10px"><button class="btn" id="cstart">Request '+c.missing
        +' missing</button>'
@@ -15805,108 +17642,396 @@ RENDER.health=async()=>{
   const current=()=>runId===RENDER._healthRunId
     &&(typeof activePage!=='string'||activePage==='health')
     &&(viewVersion===null||pageVersion===viewVersion);
-  $('#page').innerHTML='<div class="card"><h3>Health</h3><p class="help">Checking every '
-    +'connected service, tool, task and folder. This can take up to half a minute '
-    +'if something is not answering.</p></div>';
-  const r=await j('/api/v1/health/report').catch(()=>null);
-  if(!current())return;
-  if(!r||!r.findings){
-    $('#page').innerHTML='<div class="panel-note panel-warn">Could not read the health report.</div>';
-    return;
-  }
   const label={error:'Problem',warning:'Warning',info:'Note'};
-  const tone={error:'failed',warning:'queued',info:'grabbed'};
-  const age=s=>s==null?'never':s<3600?Math.max(1,Math.round(s/60))+' min ago'
-    :s<172800?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago';
-  const item=f=>`<div class="card" data-sev="${esc(f.severity)}" data-finding="${esc(f.id)}">
-    <h3><span class="pill ${tone[f.severity]||''}">${esc(label[f.severity]||f.severity)}</span>
-      ${esc(f.title)}</h3>
-    <p>${esc(f.explanation)}</p>
-    <p><b>What to do:</b> ${esc(f.fix)}</p>
-    ${f.detail?`<p class="help"><code>${esc(f.detail)}</code></p>`:''}
-    <div>${(f.fixes||[]).map(x=>`<button class="btn ghost" data-fix="${esc(x.id)}"
-      data-destructive="${x.destructive?1:0}" data-confirm="${esc(x.confirm||'')}">${
-      esc(x.label)}${x.destructive?' (asks first)':''}</button>`).join(' ')}
-      <span class="help fix-result" style="margin-left:8px"></span></div></div>`;
-  const b=r.backup||{};
-  $('#page').innerHTML=`<div class="card">
-    <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-      <div><h3 style="margin:0">System Health</h3>
-        <div style="margin-top:4px"><span class="dot ${r.status==='ok'?'up':'down'}"></span> <b>${esc(r.summary)}</b>
-        <span class="dim" style="font-size:12px;margin-left:8px">Checked ${r.checks_run} areas in ${esc(r.took_seconds)} s &middot; Backup: ${b.exists?esc(age(b.age_seconds)):'none yet'}</span></div></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap">
-        <button class="btn" id="health-recheck">Check again</button>
-        <button class="btn ghost" data-fix="create-backup">Back up settings</button>
-        <a class="btn ghost" href="/api/v1/health/support-bundle" download>Support bundle</a>
-        <span class="help fix-result" role="status"></span>
-      </div>
+  const findingIcon={error:['warning','⚠'],warning:['warning','⚠'],info:['info','ⓘ']};
+  // Only known findings receive a shorter heading and specific status. Keep
+  // the complete diagnostic and recommended action for unfamiliar findings.
+  const findingPresentation=f=>{
+    const id=String(f.id||''),title=f.title;
+    const view=(heading,status)=>({title:heading,status:t(status)});
+    const named=(heading,status)=>view(t(heading),status);
+    const folderHeading=value=>{
+      const label=value.replace(/^the /i,'');
+      const numbered=label.match(/^(library|download folder) (\d+)$/i);
+      if(numbered)return t(numbered[1].toLowerCase()==='library'?'Library':'Download Folder')+' '+numbered[2];
+      const known={'data folder':'Data Folder','decompress folder':'Decompression Folder','library storage':'Library Storage','download storage':'Download Storage'};
+      return Object.prototype.hasOwnProperty.call(known,label.toLowerCase())?t(known[label.toLowerCase()]):label;
+    };
+    const group=id.split(':')[2];
+    const configTitles={download_clients:'Download Client',indexers:'Indexer',libraries:'Library'};
+    const checkTitles={clients:'Download Clients',libraries:'Libraries',indexers:'Search Sources',search:'Search Sources',
+      ggrequestz:'GG Requestz',services:'Connected Services',metadata:'Metadata',tools:'Tools',plugins:'Plugins',
+      jobs:'Background Tasks',queue:'Download Queue',disk:'Disk Space',storage:'Storage Folders',
+      config:'Settings',update:'ROMarr Update',orphans:'Library Folders',romm:'RomM'};
+    if(id.startsWith('slow:')||id.startsWith('check-failed:')){
+      const key=id.split(':')[1];
+      return view(checkTitles[key]?t(checkTitles[key]):title,id.startsWith('slow:')?'Check Timed Out':'Check Failed');
+    }
+    if(id.startsWith('config:url:')&&configTitles[group])return named(configTitles[group],'Invalid Address');
+    if(id.startsWith('config:duplicate:')&&configTitles[group])return named(configTitles[group],'Duplicate Entries');
+    if(id.startsWith('path-missing:library:')){
+      const m=title.match(/^The (.+) games folder does not exist$/);
+      return view(m?m[1]+' '+t('Library Folder'):t('Library Folder'),'Path Not Found');
+    }
+    if(id.startsWith('unreachable:')&&title.endsWith(' is not answering')){
+      const name=id==='unreachable:clamav'?t('ClamAV'):title.slice(0,-' is not answering'.length);
+      return {...view(name,'Connection Failed'),hideExplanation:id.startsWith('unreachable:client:')&&Boolean(f.fix)};
+    }
+    if(id.startsWith('credentials:')&&title.endsWith(" refused ROMarr's sign-in"))
+      return view(title.slice(0,-" refused ROMarr's sign-in".length),'Authentication Failed');
+    if(id.startsWith('credentials:metadata:')){
+      const m=title.match(/^(.+) is switched on but has no credentials$/);
+      return view(m?m[1]:t('Metadata Provider'),'Credentials Missing');
+    }
+    if(id.startsWith('config:metadata:')){
+      const m=title.match(/^Unknown metadata provider "(.+)"$/);
+      return view(m?t('Metadata')+': '+m[1]:t('Metadata Provider'),'Unsupported Provider');
+    }
+    if(id.startsWith('version:client:')){
+      const m=title.match(/^(.+) is too old for ROMarr$/);
+      return view(m?m[1]:t('Download Client'),'Update Required');
+    }
+    if(title==='Settings backup is old'&&f.severity==='warning')
+      return {...named('Settings Backup','Backup Outdated'),hideExplanation:Boolean(f.fix)};
+    if(id.startsWith('disk:')){
+      const m=title.match(/^Low disk space for (.+)$/);
+      return view(m?folderHeading(m[1]):t('Disk Space'),'Low Disk Space');
+    }
+    const storage=[
+      ['permission:read:',/^ROMarr cannot list files in (.+)$/,'Read Access Denied'],
+      ['permission:',/^ROMarr cannot write to (.+)$/,'Write Access Denied'],
+      ['storage:read-check:',/^ROMarr could not verify directory reads in (.+)$/,'Read Check Failed'],
+      ['storage:write-check:',/^ROMarr could not verify writes to (.+)$/,'Write Check Failed']
+    ];
+    for(const [prefix,pattern,status] of storage)if(id.startsWith(prefix)){
+      const m=title.match(pattern);
+      return view(m?folderHeading(m[1]):t('Storage Folder'),status);
+    }
+    if(id.startsWith('plugin:')){
+      const m=title.match(/^The plugin "(.+)" is broken$/);
+      return view(m?t('Plugin')+': '+m[1]:t('Plugin'),'Plugin Failed');
+    }
+    if(id.startsWith('job-failed:')||id.startsWith('job-stalled:')){
+      const m=title.match(/^"(.+)" (?:failed last time|has not run on schedule)$/);
+      return view(m?m[1]:t('Background Task'),id.startsWith('job-failed:')?'Last Run Failed':'Run Overdue');
+    }
+    if(id.startsWith('romm-version:')){
+      const m=title.match(/^(.+) runs RomM /);
+      const name=m?m[1]:t('RomM');
+      if(title.endsWith('older than ROMarr supports'))return view(name,'Update Required');
+      if(title.endsWith('not yet tested with ROMarr'))return view(name,'Version Not Tested');
+      if(title.endsWith('known to break part of ROMarr'))return named('RomM','Compatibility Issue');
+    }
+    const count=title.match(/^\d+/)?.[0];
+    if(count&&id==='queue:stalled')return view(t('Download Queue'),count+' '+t(count==='1'?'Stalled Download':'Stalled Downloads'));
+    if(count&&id==='queue:failures')return view(t('Download Queue'),count+' '+t(count==='1'?'Failed Download':'Failed Downloads'));
+    if(count&&id==='orphans:unmapped')return view(t('Library Folders'),count+' '+t(count==='1'?'Unmapped Folder':'Unmapped Folders'));
+    if(id==='orphans:staging')return named('Temporary Files','Import Files Remain');
+    const fixed={
+      'config:prowlarr-key':['Prowlarr','API Key Missing'],
+      'config:no-search-source':['Search Sources','Not Configured'],
+      'config:stall-timeout':['Download Queue','Invalid Timeout'],
+      'config:remote-path-mappings':['Remote Path Mappings','Invalid Configuration'],
+      'tool:bsdtar':['Archive Extraction','Tool Missing'],
+      'tool:rar-blocked':['Archive Extraction','Reader Missing'],
+      'tool:chdman':['CHD Conversion','Tool Missing'],
+      'plugins:unconfined':['Plugin Sandbox','Unavailable'],
+      'plugins:unreadable':['Installed Plugins','List Unavailable'],
+      'plugins:catalogue':['Plugin Catalogue','Unavailable'],
+      'jobs:scheduler-dead':['Background Tasks','Stopped'],
+      'update:unknown-install':['ROMarr Update','Manual Updates'],
+      'update:tools':['ROMarr Update','Tools Missing'],
+      'update:stale-lock':['ROMarr Update','Update Blocked'],
+      'update:needs-recovery':['ROMarr Update','Recovery Required'],
+      'update:lock-unknown':['ROMarr Update','Status Unknown'],
+      'update:last-failed':['ROMarr Update','Last Update Failed']
+    };
+    if(Object.prototype.hasOwnProperty.call(fixed,id))return named(...fixed[id]);
+    return view(title,{error:'Action Required',warning:'Warning',info:'Information'}[f.severity]);
+  };
+  const age=s=>{
+    if(!Number.isFinite(s)||s<0)return t('Unknown');
+    if(s<60)return t('Just now');
+    const [amount,unit,suffix]=s<3600?[Math.round(s/60),'minute',' min ago']
+      :s<172800?[Math.round(s/3600),'hour',' h ago']:[Math.round(s/86400),'day',' days ago'];
+    const language=I18N.language||'en';
+    if(language==='en')return amount+suffix;
+    try{return new Intl.RelativeTimeFormat(language,{style:'short',numeric:'always'}).format(-amount,unit);}
+    catch(_){return amount+suffix;}
+  };
+  // The Health page shares Update's visual vocabulary, without changing other pages.
+  const technical=detail=>typeof detail==='string'&&detail.trim()?'<details class="health-technical"><summary>'+esc(t('Technical Details'))+'</summary><p class="help"><code>'+esc(detail.trim().slice(0,4000))+'</code></p></details>':'';
+  const feedbackDetails=(state,text,detail='')=>{
+    const hints={'Health Check Failed':'Check again. If the problem persists, review the logs.',
+      'Backup Failed':'Check the data folder permissions and try again.',
+      'Action Failed':'Review the details and try again.',
+      'Library Scan Failed':'Check the library paths and try scanning again.',
+      'Revision Scan Failed':'Check the library connection and try scanning again.',
+      'Support Bundle Failed':'Try downloading again. If the problem persists, review the logs.'};
+    const hint=state==='failed'?(String(detail).startsWith('HTTP 401')?'Sign in and try again.':String(detail).startsWith('HTTP 403')?'Check your access permissions.':hints[text]):'';
+    return (hint?'<p class="help health-feedback-hint">'+esc(t(hint))+'</p>':'')+technical(detail);
+  };
+  const statusMarkup=(state,text,detail='',includeDetails=true)=>{
+    const icon={checking:'',current:'✓',warning:'⚠',failed:'⚠',info:'ⓘ'}[state];
+    const tone=state==='failed'?'warning':state;
+    return '<div class="health-feedback" data-state="'+state+'"><span class="update-check-icon" data-state="'+tone+'" aria-hidden="true">'+icon+'</span><span>'+esc(t(text))+'</span></div>'
+      +(includeDetails?feedbackDetails(state,text,detail):'');
+  };
+  const scanDateTime=value=>{
+    const date=new Date(value);
+    if(!Number.isFinite(date.getTime()))return t('Unknown');
+    return new Intl.DateTimeFormat(undefined,{year:'numeric',month:'numeric',day:'numeric'}).format(date)+' '+new Intl.DateTimeFormat(undefined,{timeStyle:'short'}).format(date);
+  };
+  const reportMeta=(checks,backup,checked='')=>`<div class="health-report-meta"><span>${esc(checks)}</span>${checked?`<span>${esc(t('Last checked:'))} ${esc(scanDateTime(checked))}</span>`:''}<span>${esc(t('Backup:'))} <span id="health-backup-age">${esc(backup)}</span></span></div>`;
+  const scannedMeta=()=>`<div class="health-report-meta health-scanned-meta"><span>${esc(t('Last scanned:'))} ${esc(scanDateTime(new Date().toISOString()))}</span></div>`;
+  const paint=(node,state,text,detail='')=>{node.innerHTML=statusMarkup(state,text,detail);};
+  const explain=(body,status='')=>{
+    const value=typeof body?.message==='string'?body.message:typeof body?.error==='string'?body.error:'';
+    return [status?'HTTP '+status:'',value].filter(Boolean).join(': ');
+  };
+  const item=(f,index=0,showTitle=true)=>{
+    const view=findingPresentation(f);
+    const detail=technical(f.detail);
+    const hasFooter=Boolean(detail||f.fixes?.length);
+    const showExplanation=Boolean(!view.hideExplanation&&f.explanation);
+    const showFix=Boolean(f.fix&&f.fix!==f.explanation);
+    const paired=Boolean(detail&&f.fixes?.length===1);
+    const detailId='health-finding-detail-'+index;
+    // Native summary keeps keyboard and expanded-state behavior; its controlled
+    // diagnostic is a separate grid row so expanding never shifts the controls.
+    const disclosure=paired?`<details class="health-technical"><summary aria-controls="${detailId}">${esc(t('Technical Details'))}</summary></details>`:detail;
+    const detailPanel=paired?`<p id="${detailId}" class="help health-technical-content"><code>${esc(f.detail.trim().slice(0,4000))}</code></p>`:'';
+    const buttonLabel=x=>{
+      const id=String(x.id||'');
+      if(/^retest-(client|library|indexer|metadata):/.test(id))return t('Test Again');
+      if(id.startsWith('retry-task:'))return t(f.id==='queue:stalled'?'Retry Downloads':'Run Now');
+      if(id==='create-backup')return t('Back Up');
+      if(id==='clear-update-lock')return t('Clear Lock');
+      if(id==='release-update-lock')return t('Release Lock');
+      return x.label;
+    };
+    const actions=f.fixes?.length?`<div class="health-actions${f.fixes.length>1?' health-actions-multiple':''}">${f.fixes.map(x=>`<button class="btn ghost" data-fix="${esc(x.id)}"
+      data-destructive="${x.destructive?1:0}" data-confirm="${esc(x.confirm||'')}">${esc(buttonLabel(x))}${x.destructive?' (asks first)':''}</button>`).join(' ')}</div>`:'';
+    return `<article class="health-finding" data-sev="${esc(f.severity)}" data-finding="${esc(f.id)}"${showTitle?'':` aria-label="${esc(view.status)}"`}>
+    ${showTitle?`<h3><span class="health-finding-title">${esc(view.title)}</span></h3>`:''}
+    <div class="health-finding-status" data-state="${f.severity}">
+      <span class="update-check-icon" data-state="${findingIcon[f.severity][0]}" role="img" aria-label="${esc(t(label[f.severity]))}">${findingIcon[f.severity][1]}</span><span>${esc(view.status)}</span>
     </div>
-    <details class="disclosure" style="margin:8px 0 0"><summary>What is in the support bundle?</summary>
-      <p class="help" style="margin:0">Includes this report, status, settings, tasks, queue and recent logs. Passwords, API keys, tokens, credentials inside URLs, e-mail addresses and personal folder names are redacted automatically. Review before sharing.</p>
-    </details></div>
-    ${r.findings.length?r.findings.map(item).join(''):
-      '<div class="card"><p>Nothing needs attention.</p></div>'}
-    <div class="card"><h3>Library Doctor &amp; Revision Upgrades</h3>
-      <p class="help">Read-only library health audit (0–100 score, broken .cue sets, 0-byte files, multi-disc-safe duplicates, CHD/RVZ space savings) and No-Intro/Redump retail upgrade scanner.</p>
-      <div class="row" style="gap:8px;flex-wrap:wrap">
-        <button class="btn" id="run-library-doctor">Run Library Doctor</button>
-        <button class="btn ghost" id="run-rev-upgrades">Scan Revision Upgrades</button>
+    ${typeof f.affected==='string'&&f.affected.trim()?`<p class="help health-affected">${esc(t('Affected:'))} ${esc(f.affected)}</p>`:''}
+    ${showExplanation?`<p>${esc(f.explanation)}</p>`:''}
+    ${showFix?`<p>${esc(f.fix)}</p>`:''}
+    ${hasFooter?`<div class="health-finding-footer${paired?' health-finding-paired':''}">${f.fixes?.length>1?actions+disclosure:disclosure+actions+detailPanel}
+      ${actions?'<div class="fix-result" role="status"></div>':''}</div>`:''}</article>`;
+  };
+  const groupedFindings=rows=>{
+    const rank={error:0,warning:1,info:2},groups=new Map();
+    rows.map((f,index)=>({f,index})).sort((a,b)=>(rank[a.f.severity]-rank[b.f.severity])||a.index-b.index)
+      .forEach(entry=>{
+        const title=findingPresentation(entry.f).title;
+        if(!groups.has(title))groups.set(title,[]);
+        groups.get(title).push(entry);
+      });
+    return [...groups].sort(([a,aa],[b,bb])=>
+      rank[aa[0].f.severity]-rank[bb[0].f.severity]||a.localeCompare(b,undefined,{sensitivity:'base',numeric:true}))
+      .map(([title,items])=>items.length===1?item(items[0].f,items[0].index):
+        '<section class="health-finding-group" aria-label="'+esc(title)+'"><h3><span class="health-finding-title">'+esc(title)
+        +'</span></h3>'+items.map(({f,index})=>item(f,index,false)).join('')+'</section>').join('');
+  };
+  $('#page').innerHTML=`<section class="card update-overview health-overview" aria-labelledby="health-title">
+    <div class="update-head">
+      <div class="update-heading-group"><h2 id="health-title">System Health</h2>
+        <div id="health-summary" role="status">${statusMarkup('checking','Checking…','',false)}</div></div>
+      <div class="update-check-row"><button class="btn ghost" type="button" id="health-recheck" hidden>Check Again</button></div>
+      ${advancedToggleMarkup('health')}
+    </div>
+    <div id="health-report-feedback" role="status"></div>
+    <div class="help health-result" id="health-action-result" role="status"></div>
+  </section>
+    <section class="card health-finding" id="health-findings" aria-label="Health findings" hidden></section>
+    <section class="card status-advanced health-advanced" id="health-advanced-card" aria-labelledby="health-advanced-heading" hidden>
+      <h3 id="health-advanced-heading">Advanced Options</h3>
+      <div class="card status-section"><div class="health-scan-head"><h3>Backup and Support</h3><button class="btn ghost" type="button" data-fix="create-backup" data-feedback-target="health-backup-result" aria-label="${esc(t('Back Up Settings'))}">${esc(t('Back Up'))}</button></div>
+        <div class="health-support-row">
+          <div class="health-support-label"><b>${esc(t('Settings Backup'))}</b><span>${esc(t('Last backup:'))} <span id="health-backup-row-age">${esc(t('Unknown'))}</span></span></div>
+          <div class="help fix-result" id="health-backup-result" role="status"></div>
+        </div>
+        <div class="health-support-row">
+          <div class="health-support-label"><b>${esc(t('Support Bundle'))}</b></div>
+          <a class="btn ghost" id="health-support-download" href="/api/v1/health/support-bundle" download aria-label="${esc(t('Download Support Bundle'))}">${esc(t('Download'))}</a>
+        </div>
+        <details class="health-support-detail"><summary>What is in the support bundle?</summary>
+          <p class="help">Need help troubleshooting ROMarr? Download the support bundle and share it on <a href="https://discord.gg/ZVzTpDjNV7" target="_blank" rel="noopener noreferrer">Discord</a> or attach it to a <a href="https://github.com/BlizzHacker/romarr/issues/new" target="_blank" rel="noopener noreferrer">GitHub issue</a> if requested. It includes your health report, system status, settings, tasks, queue and recent logs. Sensitive information is automatically hidden, but check the file before sharing it.</p>
+        </details>
       </div>
-      <div id="doctor-out" style="margin-top:12px"></div>
-      <div id="upgrades-out" style="margin-top:12px"></div>
-    </div>`;
-  $('#health-recheck').onclick=()=>RENDER.health();
-  const fmtMB=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(1)+' MB';
-  const docBtn=$('#run-library-doctor');
-  if(docBtn) docBtn.onclick=async()=>{
-    const out=$('#doctor-out');
-    docBtn.disabled=true; out.innerHTML='<p class="help">Scanning library…</p>';
-    const d=await j('/api/v1/doctor/scan').catch(()=>({ok:false,error:'Scan failed'}));
-    docBtn.disabled=false;
-    if(!current())return;
-    if(!d.ok){out.innerHTML='<p class="help" style="color:var(--warn)">'+esc(d.error||'Scan failed')+'</p>';return;}
-    const s=d.summary||{};
-    const truncBanner=d.truncated?`<p class="help warn" style="margin:0 0 8px">Stopped after ${d.total_files} files (limit ${d.max_files||d.total_files}); this score covers only part of the library. Raise ROMARR_DOCTOR_MAX_FILES to scan everything.</p>`:'';
-    const scorePill=d.truncated
-      ? `<span class="pill" style="background:var(--warn);color:#211400">Partial Health Score: ${d.health_score}/100</span>`
-      : `<span class="pill" style="background:var(--ok);color:#08210d">Health Score: ${d.health_score}/100</span>`;
-    const dupGroups=(d.duplicate_groups||[]);
-    const dupMore=dupGroups.length>50?`<p class="help">Showing first 50 of ${dupGroups.length} duplicate groups.</p>`:'';
-    const dupHtml=dupGroups.length?`<details style="margin-top:8px"><summary>Duplicate groups (${dupGroups.length})</summary><ul>${dupGroups.slice(0,50).map(g=>`<li><b>${esc(g.platform)}</b> · ${esc(g.title)} (${g.count} files, ${fmtMB(g.reclaimable_bytes||0)}): ${g.files.map(f=>`<code>${esc(f)}</code>`).join(', ')}</li>`).join('')}</ul>${dupMore}</details>`:'';
-    out.innerHTML=`${truncBanner}<div class="row" style="gap:10px;flex-wrap:wrap">
-      ${scorePill}
-      <span class="pill">Files: ${d.total_files}${d.truncated?'+':''}</span>
-      <span class="pill">Broken .cue: ${s.broken_cues||0}</span>
-      <span class="pill">Empty files: ${s.empty_files||0}</span>
-      <span class="pill">Duplicate groups: ${s.duplicate_groups||0} (${fmtMB(s.duplicate_reclaimable_bytes||0)})</span>
-      <span class="pill">CHD/RVZ savings: ~${fmtMB(s.estimated_compression_savings_bytes||0)} (${s.compressible_disc_count||0} discs)</span>
-    </div>${dupHtml}`;
+      <div class="card status-section"><div class="health-scan-head"><h3>Library Doctor</h3><button class="btn ghost" type="button" id="run-library-doctor" aria-label="${esc(t('Scan Library Doctor'))}">${esc(t('Scan'))}</button></div>
+        <p class="help">Find disc issues, empty files, possible duplicates and compression savings.</p>
+        <div id="doctor-out" class="health-result" role="status"></div>
+      </div>
+      <div class="card status-section"><div class="health-scan-head"><h3>Revision Upgrades</h3><button class="btn ghost" type="button" id="run-rev-upgrades" aria-label="${esc(t('Scan Revision Upgrades'))}">${esc(t('Scan'))}</button></div>
+        <p class="help">Find possible retail upgrades for demos, betas and other non-retail games.</p>
+        <div id="upgrades-out" class="health-result" role="status"></div>
+      </div>
+    </section>`;
+  bindAdvancedToggle('health',current);
+  const summary=$('#health-summary'),findings=$('#health-findings'),reportFeedback=$('#health-report-feedback');
+  const recheck=$('#health-recheck'),actionResult=$('#health-action-result');
+  // Use the original endpoints and payloads. Keep a single repair in flight
+  // across route changes; do not replay an ambiguous POST automatically.
+  const state=RENDER._healthUiRepair||(RENDER._healthUiRepair={pending:null});
+  const buttons=()=>Array.from($('#page').querySelectorAll('[data-fix]'));
+  let reportBusy=false,reportValid=false,refreshQueued=false;
+  const sync=()=>{
+    recheck.hidden=reportBusy;
+    recheck.disabled=reportBusy;
+    buttons().forEach(btn=>btn.disabled=reportBusy||!reportValid||Boolean(state.pending));
   };
-  const upBtn=$('#run-rev-upgrades');
-  if(upBtn) upBtn.onclick=async()=>{
-    const out=$('#upgrades-out');
-    upBtn.disabled=true; out.innerHTML='<p class="help">Scanning library revisions…</p>';
-    const u=await j('/api/v1/upgrades/revisions').catch(()=>({scanned:0,upgradeable_count:0,opportunities:[]}));
-    upBtn.disabled=false;
+  const refreshReport=async()=>{
+    if(!current()||reportBusy)return;
+    const restoreFocus=document.activeElement===recheck;
+    reportBusy=true;reportValid=false;sync();
+    summary.innerHTML=statusMarkup('checking','Checking…','',false);
+    reportFeedback.innerHTML='';
+    findings.hidden=true;
+    let r;
+    try{r=await j('/api/v1/health/report',undefined,true);}catch(_){r=null;}
     if(!current())return;
-    const rows=(u.opportunities||[]).slice(0,25).map(o=>`<li><b>${esc(o.title)}</b> (${esc(o.platform||'—')}) — <span class="pill">${esc(o.current_tier)}</span> → <span class="pill">retail</span></li>`).join('');
-    out.innerHTML=`<p><b>${u.upgradeable_count||0}</b> upgrade opportunities across <b>${u.scanned||0}</b> scanned games.</p>${rows?`<ul>${rows}</ul>`:'<p class="help">All scanned games are already retail releases.</p>'}`;
+    reportValid=Boolean(r&&Array.isArray(r.findings)&&['ok','warning','error'].includes(r.status)
+      &&Number.isFinite(r.checks_run)&&Number.isFinite(r.took_seconds)
+      &&r.findings.every(f=>f&&typeof f.title==='string'&&['error','warning','info'].includes(f.severity)
+        &&(!('fixes' in f)||Array.isArray(f.fixes)&&f.fixes.every(x=>x&&typeof x.id==='string'&&typeof x.label==='string'))));
+    if(!reportValid){
+      summary.innerHTML=statusMarkup('failed','Health Check Failed','',false)+reportMeta(t('Checks: Unavailable'),t('Unknown'));
+      reportFeedback.innerHTML=feedbackDetails('failed','Health Check Failed',t('Could not read the health report.'));
+      findings.innerHTML='';
+      $('#health-backup-row-age').textContent=t('Unknown');
+    }else{
+      const b=r.backup||{};
+      const backupAge=b.exists===true?age(b.age_seconds):b.exists===false?t('None yet'):t('Unknown');
+      $('#health-backup-row-age').textContent=backupAge;
+      const counts=r.findings.reduce((acc,f)=>(acc[f.severity]++,acc),{error:0,warning:0,info:0});
+      const heading=[[counts.error,'Problem','Problems'],[counts.warning,'Warning','Warnings'],[counts.info,'Note','Notes']]
+        .filter(([n])=>n>0).map(([n,one,many])=>fmt(n)+' '+t(n===1?one:many)).join(', ')
+        ||(r.summary||(r.status==='ok'?t('System Health'):''));
+      summary.innerHTML=statusMarkup({ok:'current',warning:'warning',error:'failed'}[r.status],heading,'',false)
+        +reportMeta(fmt(r.checks_run)+' '+t('checks completed in')+' '+r.took_seconds+' s',backupAge,r.generated_at);
+      findings.innerHTML=groupedFindings(r.findings);
+      findings.hidden=!r.findings.length;
+    }
+    bindFixes();reportBusy=false;sync();
+    if(restoreFocus&&(document.activeElement===document.body||document.activeElement===recheck))recheck.focus?.();
+    if(refreshQueued){refreshQueued=false;await refreshReport();}
   };
-  document.querySelectorAll('[data-fix]').forEach(btn=>btn.onclick=async()=>{
-    const out=btn.parentElement.querySelector('.fix-result');
-    const destructive=btn.dataset.destructive==='1';
+  const refreshAfterRepair=async()=>{
+    if(reportBusy)refreshQueued=true;
+    else await refreshReport();
+  };
+  const showRepairResult=(out,res,backup)=>{
+    if(res?.ok===true){
+      paint(out,'current',res.message||t('Done.'));
+    }else{
+      paint(out,'failed',backup?'Backup Failed':'Action Failed',explain(res)||t('The request did not return a confirmed result. Check again before retrying.'));
+    }
+  };
+  const bindFixes=()=>buttons().forEach(btn=>btn.onclick=async()=>{
+    if(!current()||btn.disabled||state.pending||!reportValid)return;
+    const backup=btn.dataset.fix==='create-backup',destructive=btn.dataset.destructive==='1';
     if(destructive&&!window.confirm((btn.dataset.confirm||'Run this repair?')
-        +'\n\nIt cannot be undone automatically and needs a settings backup '
-        +'less than a day old.'))return;
-    btn.disabled=true; out.textContent='Working…';
-    const res=await j('/api/v1/health/fix',{method:'POST',
-      headers:{'content-type':'application/json'},
-      body:JSON.stringify({id:btn.dataset.fix,confirm:destructive})}).catch(()=>({ok:false,message:'The request failed.'}));
+        +'\n\nIt cannot be undone automatically and needs a settings backup less than a day old.'))return;
+    const out=btn.dataset.feedbackTarget?$('#'+btn.dataset.feedbackTarget):
+      btn.closest('.health-finding-footer')?.querySelector('.fix-result')||actionResult;
+    state.pending=j('/api/v1/health/fix',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({id:btn.dataset.fix,confirm:destructive})}).catch(()=>null);
+    sync();paint(out,'checking','Working…');
+    const res=await state.pending;
+    state.pending=null;
     if(!current())return;
-    out.textContent=res.message||(res.ok?'Done.':'It did not work.');
-    btn.disabled=false;
-    if(res.ok&&btn.dataset.fix!=='create-backup')setTimeout(()=>{if(current())RENDER.health();},1200);
+    // Refresh the report without discarding the scanner panels. Keep feedback
+    // in the stable summary when a successful repair removes its finding.
+    if(res?.ok===true){
+      showRepairResult(backup&&btn.dataset.feedbackTarget?$('#health-backup-result'):actionResult,res,backup);
+      await refreshAfterRepair();
+    }else{
+      showRepairResult(out?.isConnected ? out : actionResult,res,backup);sync();
+      if(typeof res?.ok!=='boolean'){reportValid=false;sync();}
+    }
   });
+  recheck.onclick=refreshReport;
+  const bindScan=(button,outId,url,failed,render)=>{
+    button.onclick=async()=>{
+      if(button.disabled||!current())return;
+      const out=$(outId);
+      button.disabled=true;paint(out,'checking','Scanning…');
+      try{
+        const data=await j(url,undefined,true);
+        if(current())render(out,data);
+      }catch(_){if(current())paint(out,'failed',failed,t('The scan request failed. Try again.'));}
+      finally{if(current())button.disabled=false;}
+    };
+  };
+  const metric=(label,value,color='')=>'<div><b'+(color?' style="color:var(--'+color+')"':'')+'>'+esc(value)+'</b><span>'+esc(t(label))+'</span></div>';
+  const detailRow=(name,sub,value)=>'<li><div class="health-detail-info"><b>'+esc(name)+'</b><span>'+esc(sub)+'</span></div><b class="health-detail-value">'+esc(value)+'</b></li>';
+  const detailList=(label,items,format,limit=200)=>{
+    const rows=items.slice(0,limit);
+    return rows.length?'<details><summary>'+esc(t(label))+' ('+esc(fmt(rows.length))+(items.length>rows.length?' '+esc(t('of'))+' '+esc(fmt(items.length)):'')+')</summary><ul>'+rows.map(x=>'<li>'+format(x)+'</li>').join('')+'</ul></details>':'';
+  };
+  bindScan($('#run-library-doctor'),'#doctor-out','/api/v1/doctor/scan','Library Scan Failed',(out,d)=>{
+    if(d?.ok!==true||!Number.isInteger(d.total_files)||d.total_files<0||!d.summary
+      ||['broken_cues','empty_files','duplicate_groups','compressible_discs'].some(k=>!Array.isArray(d[k]))){
+      paint(out,'failed','Library Scan Failed',explain(d)||t('Invalid library scan response.'));return;
+    }
+    const s=d.summary,checked=d.total_files;
+    const truncBanner=d.truncated?'<p class="help warn">'+esc(t('Scan limit reached. The score covers only part of the library.'))+'</p>':'';
+    const scoreValid=checked>0&&typeof d.health_score==='number'&&Number.isFinite(d.health_score)&&d.health_score>=0&&d.health_score<=100;
+    const coverageComplete=d.coverage_complete!==false;
+    const isPartial=d.truncated||!coverageComplete;
+    const issue=(label,count)=>metric(label,fmt(count||0),count>0?'warn':isPartial?'':'ok');
+    const score=metric(isPartial?'Partial Health Score':'Health Score',scoreValid?d.health_score+'/100':t('Unavailable'),
+      !scoreValid||isPartial?'':d.health_score===100?'ok':'warn');
+    const root=d.root?'<details class="doctor-detail"><summary>'+esc(t('Library Folders'))+' (1)</summary><ul class="health-detail-list">'+detailRow(d.root,t('Files checked'),fmt(checked))+'</ul></details>':'';
+    const candidates=d.compressible_discs.slice(0,200),candidateCount=Math.max(candidates.length,Number(s.compressible_disc_count)||0);
+    const candidateLabel=candidates.length<candidateCount?fmt(candidates.length)+' '+t('of')+' '+fmt(candidateCount):fmt(candidates.length);
+    const candidateRows=candidates.map(r=>{const path=String(r.path||'');const split=Math.max(path.lastIndexOf('/'),path.lastIndexOf(String.fromCharCode(92)));return detailRow(path.slice(split+1),split>=0?path.slice(0,split)||'/':'','~'+fmtBytes(r.estimated_savings_bytes||0));}).join('');
+    const savingsValue='<span class="doctor-compression-value"><b>~'+esc(fmtBytes(s.estimated_compression_savings_bytes||0))+'</b><span>'+esc(t('Estimated compression savings'))+'</span><span>'+esc(fmt(candidateCount))+' '+esc(t('discs'))+' · CHD or RVZ</span></span>';
+    const compressionPanel=candidateCount>0?'<details class="doctor-compression"><summary class="doctor-compression-row">'+savingsValue+'<span class="btn ghost"><span class="doctor-compression-show">'+esc(t('Review Compression'))+'</span><span class="doctor-compression-hide">'+esc(t('Hide Compression'))+'</span></span></summary>'
+      +'<div class="doctor-eligible"><div class="doctor-eligible-title">'+esc(t('Discs That Can Be Compressed'))+' ('+esc(candidateLabel)+')</div><p class="help">'+esc(t('Check eligibility in the Conversion preview.'))+'</p>'
+      +(candidateRows?'<ul class="health-detail-list">'+candidateRows+'</ul>':'<p class="help">'+esc(t('No disc details were returned. Scan again.'))+'</p>')+'<a class="doctor-open-conversion" href="#conversion">'+esc(t('Go to Conversion'))+'</a></div></details>':'';
+    const broken=detailList('Disc Set Issues',d.broken_cues,r=>'<code>'+esc(r.cue)+'</code> — '+esc(t('Missing track files:'))+' '+esc((r.missing_tracks||[]).join(', ')));
+    const duplicates=detailList('Possible Duplicates',d.duplicate_groups,g=>'<b>'+esc(g.platform)+'</b> — '+esc(g.title)+' ('+esc(fmt(g.count))+' files, ~'+esc(fmtBytes(g.reclaimable_bytes||0))+'): '+(g.files||[]).map(f=>'<code>'+esc(f)+'</code>').join(', '),50);
+    const empty=detailList('Empty Files',d.empty_files,r=>'<code>'+esc(r)+'</code>');
+    out.innerHTML=truncBanner+(checked===0?statusMarkup('info','No files were checked.',''):'')
+      +'<div class="status-metrics doctor-summary">'+score+metric('Files Checked',fmt(checked))+'</div><div class="status-metrics doctor-issues">'
+      +issue('Broken Cue Sheets',s.broken_cues)+issue('Empty Files',s.empty_files)+issue('Duplicate Groups',s.duplicate_groups)+'</div>'
+      +(s.duplicate_reclaimable_bytes?'<p class="help health-result">Possible duplicate savings: ~'+esc(fmtBytes(s.duplicate_reclaimable_bytes))+'.</p>':'')
+      +scannedMeta()+compressionPanel+broken+duplicates+empty+root;
+  });
+  bindScan($('#run-rev-upgrades'),'#upgrades-out','/api/v1/upgrades/revisions','Revision Scan Failed',(out,u)=>{
+    if(!u||u.ok===false||u.error||!Number.isInteger(u.scanned)||u.scanned<0
+        ||!Number.isInteger(u.upgradeable_count)||u.upgradeable_count<0
+        ||u.upgradeable_count>u.scanned||!Array.isArray(u.opportunities)
+        ||u.opportunities.length!==Math.min(u.upgradeable_count,500)
+        ||u.opportunities.some(o=>!o||typeof o.title!=='string')){
+      paint(out,'failed','Revision Scan Failed',explain(u)||t('Invalid revision scan response.'));return;
+    }
+    if(!u.scanned){
+      out.innerHTML='<p class="help">'+esc(t('No games were available to scan.'))+'</p>';return;
+    }
+    const shown=u.opportunities.slice(0,25);
+    const tierLabel=tier=>{const value=String(tier||'');return t(value?value[0].toUpperCase()+value.slice(1):'Unknown');};
+    const rows=shown.map(o=>`<li><div class="health-revision-game"><b>${esc(o.title)}</b><span>${esc(o.platform||'-')}</span></div><span class="health-revision-transition"><span class="pill queued">${esc(tierLabel(o.current_tier))}</span> → <span class="pill">${esc(t('Retail'))}</span></span></li>`).join('');
+    const limit=u.upgradeable_count>shown.length?`<p class="help">${esc(t('Showing {shown} of {total} candidates.').replace('{shown}',()=>fmt(shown.length)).replace('{total}',()=>fmt(u.upgradeable_count)))}</p>`:'';
+    out.innerHTML=`<div class="status-metrics revision-summary">
+      <div><b>${esc(fmt(u.scanned))}</b><span>${esc(t('Games Checked'))}</span></div>
+      <div><b${u.upgradeable_count>0?' style="color:var(--warn)"':''}>${esc(fmt(u.upgradeable_count))}</b><span>${esc(t('Potential Upgrades'))}</span></div>
+    </div>${scannedMeta()}${rows?`<ul class="health-revision-list">${rows}</ul>${limit}`:'<p class="help health-result">'+esc(t('No non-retail releases found in the scanned games.'))+'</p>'}`;
+  });
+  bindFixes();sync();
+  const pending=state.pending;
+  if(pending)void pending.then(()=>{
+    if(!current())return;
+    sync();
+    return refreshAfterRepair();
+  });
+  await refreshReport();
 };
 
 RENDER.tasks=async()=>{
@@ -18515,6 +20640,7 @@ function themePreviewHtml(t){
 function themeTags(t){
   const base={dark:'Dark',light:'Light',sepia:'Warm'}[t.base]||t.base;
   const tags=[base];
+  if(t.seasonal) tags.push('Seasonal');
   THEME_FIELDS.forEach(f=>{
     const v=themeWord(t,f);
     if(v!==themeDefault(f)){
@@ -18609,10 +20735,44 @@ function themeShare(t){
   box.scrollIntoView({behavior:'smooth'});
 }
 function themeMatches(t,filter){
+  if(filter==='seasonal') return !!t.seasonal;
   if(filter==='dark') return t.base==='dark';
   if(filter==='light') return t.base!=='dark';
   if(filter==='yours') return t.source==='custom';
   return true;
+}
+function themeSeasonalBanner(d){
+  const info=(typeof ROMTHEME!=='undefined'&&typeof ROMTHEME.seasonal==='function')
+    ?ROMTHEME.seasonal()
+    :(d.seasonal&&d.seasonal.current?Object.assign({
+      detectedHemisphere:d.seasonal.current.detected_hemisphere||'northern',
+      active:false
+    },d.seasonal.current):null);
+  if(!info) return '';
+  const isAuto=typeof ROMTHEME!=='undefined'&&typeof ROMTHEME.isSeasonal==='function'&&ROMTHEME.isSeasonal();
+  const region=typeof ROMTHEME!=='undefined'&&typeof ROMTHEME.seasonRegion==='function'
+    ?ROMTHEME.seasonRegion():(info.region||'auto');
+  const hemiLabel=h=>h==='southern'?'Southern Hemisphere':'Northern Hemisphere';
+  const detShort=info.detectedHemisphere==='southern'?'Southern':'Northern';
+  const opt=(v,label)=>'<option value="'+esc(v)+'"'+(region===v?' selected':'')+'>'+esc(label)+'</option>';
+  return '<div class="theme-seasonal" id="t-seasonal">'
+    +'<div class="theme-seasonal-copy">'
+    +'<div class="theme-seasonal-head"><strong>Seasonal calendar</strong> '
+    +'<span class="pill'+(isAuto?' imported':'')+'">'+(isAuto?'Automatic':'Custom theme')+'</span></div>'
+    +'<div class="desc">Today: <strong>'+esc(info.name||info.id)+'</strong> ('
+    +esc(info.occasion||'Seasonal')+' · '+esc(hemiLabel(info.hemisphere))+'). '
+    +(isAuto?'Updates automatically with your local calendar until you pick your own theme.'
+      :'Keeping your chosen theme. Switch back any time to follow the global calendar.')+'</div></div>'
+    +'<div class="theme-seasonal-ctrl">'
+    +'<label class="theme-season-label">Hemisphere '
+    +'<select id="t-season-region" aria-label="Seasonal hemisphere">'
+    +opt('auto','Auto ('+detShort+')')
+    +opt('northern','Northern')
+    +opt('southern','Southern')
+    +'</select></label>'
+    +(isAuto?'<span class="mini" aria-live="polite">Following calendar</span>'
+      :'<button class="mini accent" id="t-season-use" type="button">Use seasonal default</button>')
+    +'</div></div>';
 }
 RENDER.themes=async()=>{
   const version=pageVersion;
@@ -18626,12 +20786,14 @@ RENDER.themes=async()=>{
   THEME_ED.meta=d;
   const active=ROMTHEME.pack();
   const activeId=active?active.id:ROMTHEME.mode();
+  const isSeasonal=typeof ROMTHEME.isSeasonal==='function'&&ROMTHEME.isSeasonal();
   const all=[...d.builtin,...d.custom];
   if(THEME_ED.filter==='yours'&&!d.custom.length) THEME_ED.filter='all';
   const filter=THEME_ED.filter;
   const card=(t,i)=>{
     if(!themeMatches(t,filter)) return '';
     const on=t.id===activeId&&(!!active===!t.plain);
+    const pinSeasonal=on&&isSeasonal&&!!t.seasonal;
     return '<div class="pcard theme-card'+(on?' on':'')+'">'
       +themePreviewHtml(t)
       +'<h4>'+esc(t.name)+(on?' <span class="pill imported">Active</span>':'')
@@ -18640,7 +20802,8 @@ RENDER.themes=async()=>{
       +(t.description?'<div class="desc">'+esc(t.description)+'</div>':'')
       +themeTags(t)
       +'<div class="meta">'
-      +'<button class="mini accent" data-tapply="'+i+'"'+(on?' disabled':'')+'>'+(on?'Applied':'Apply')+'</button>'
+      +'<button class="mini accent" data-tapply="'+i+'"'+(on&&!pinSeasonal?' disabled':'')+'>'
+      +(pinSeasonal?'Pin theme':(on?'Applied':'Apply'))+'</button>'
       +'<button class="mini" data-tedit="'+i+'">'+(t.source==='custom'?'Edit':'Edit a copy')+'</button>'
       +'<button class="mini" data-tshare="'+i+'">Share</button>'
       +(t.source==='custom'?'<button class="mini" data-tdel="'+i+'">Delete</button>':'')
@@ -18648,12 +20811,13 @@ RENDER.themes=async()=>{
   };
   const chip=(id,label)=>'<button class="mini" data-tfilter="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>';
   $('#page').innerHTML='<div class="card"><h3>Themes</h3>'
-    +'<p class="help">Pick how ROMarr looks in this browser. A theme changes colours, and can add a font, '
-    +'a look (bevelled, glass or neon) and a background texture, so it can never break a page or run code. '
+    +'<p class="help">Pick how ROMarr looks in this browser. Unless you choose your own theme, ROMarr automatically '
+    +'rotates through global seasonal themes using your local calendar and hemisphere — completely offline. '
     +'Dark, Light and Warm in the sidebar are themes too, and an accent you pick there sits on top of any theme.</p>'
+    +themeSeasonalBanner(d)
     +'<div class="row" style="margin:0 0 12px"><button class="btn" id="t-new">New theme</button>'
     +'<button class="btn ghost" id="t-import-open">Import a theme</button></div>'
-    +'<div class="theme-filter" role="group" aria-label="Show">'+chip('all','All')+chip('dark','Dark')+chip('light','Light')
+    +'<div class="theme-filter" role="group" aria-label="Show">'+chip('all','All')+chip('seasonal','Seasonal')+chip('dark','Dark')+chip('light','Light')
     +(d.custom.length?chip('yours','Yours'):'')+'</div>'
     +'<div class="pgrid theme-grid">'+all.map(card).join('')+'</div></div>'
     +'<div class="card" id="t-import" hidden><h3>Import a theme</h3>'
@@ -18674,6 +20838,24 @@ RENDER.themes=async()=>{
     +'<a href="'+THEMES_GUIDE+'" target="_blank" rel="noopener noreferrer">theme guide</a> '
     +'explains every field. Accepted themes ship to every ROMarr install.</p></div>';
   const page=$('#page');
+  const sRegion=$('#t-season-region');
+  if(sRegion&&typeof ROMTHEME.setSeasonRegion==='function'){
+    sRegion.onchange=()=>{
+      ROMTHEME.setSeasonRegion(sRegion.value);
+      const info=typeof ROMTHEME.seasonal==='function'?ROMTHEME.seasonal():null;
+      toast(info?'Seasonal calendar: '+info.name+' ('+(info.hemisphere==='southern'?'Southern':'Northern')+')':'Seasonal hemisphere updated');
+      RENDER.themes();
+    };
+  }
+  const sUse=$('#t-season-use');
+  if(sUse&&typeof ROMTHEME.useSeasonal==='function'){
+    sUse.onclick=()=>{
+      ROMTHEME.useSeasonal();
+      const info=typeof ROMTHEME.seasonal==='function'?ROMTHEME.seasonal():null;
+      toast(info?'Theme: '+info.name+' (seasonal default)':'Using seasonal default');
+      RENDER.themes();
+    };
+  }
   page.querySelectorAll('[data-tfilter]').forEach(b=>b.onclick=()=>{THEME_ED.filter=b.dataset.tfilter;RENDER.themes();});
   page.querySelectorAll('[data-tapply]').forEach(b=>b.onclick=()=>themeApply(all[+b.dataset.tapply]));
   page.querySelectorAll('[data-tshare]').forEach(b=>b.onclick=()=>themeShare(all[+b.dataset.tshare]));
@@ -18819,8 +21001,9 @@ function paintTheme(){
   // With a theme on, the mode buttons show nothing pressed and the rail names
   // the theme instead: pressing a mode is how you leave it.
   const pack=typeof ROMTHEME.pack==='function'?ROMTHEME.pack():null;
+  const seasonal=typeof ROMTHEME.isSeasonal==='function'&&ROMTHEME.isSeasonal();
   const named=$('#theme-pack-name');
-  if(named){named.textContent=pack?pack.name:'';named.hidden=!pack;}
+  if(named){named.textContent=pack?(seasonal?pack.name+' · Seasonal':pack.name):'';named.hidden=!pack;}
   document.querySelectorAll('[data-theme-set]').forEach(b=>{
     const active=!pack&&b.dataset.themeSet===mode;
     b.classList.toggle('on',active);
@@ -18878,8 +21061,13 @@ async function refreshCounts(){
       b.title=translateTemplate(source,values,readInterfaceLanguage());
     }
   });
+  if(typeof updateTopDlPill==='function'&&$('#page')?.dataset.downloadsEnabled!=='0'){
+    j('/api/v1/downloads/monitor',undefined,true).then(updateTopDlPill).catch(()=>{});
+  }
 }
 (async()=>{
+  const topDl=$('#top-dl-pill');
+  if(topDl) topDl.onclick=()=>go('status');
   sidebarBindNav();
   const languageSelect=$('#interface-language');
   if(languageSelect){
@@ -18984,7 +21172,8 @@ FAVICON_SVG = (
     + '</svg>'
 )
 
-FAVICON_LINK = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">'
+FAVICON_LINK = ('<link rel="icon" type="image/svg+xml" href="/favicon.svg">'
+                '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">')
 
 
 def favicon_svg() -> str:
@@ -19008,10 +21197,10 @@ def service_worker() -> str:
     return "self.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', event => event.waitUntil(self.clients.claim()));\n"
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def app_icon(size: int) -> bytes:
     """Draw the cartridge brand as a PNG using the standard library."""
-    if size not in (192, 512):
+    if size not in (180, 192, 512):
         raise ValueError("Unsupported app icon size")
     rows = bytearray()
     for y in range(size):
@@ -19158,7 +21347,9 @@ details.adv[open]>summary::before{content:'▾'}
   -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
   border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:0 24px 64px rgba(0,0,0,.5);overflow:hidden}
 #chat-dock.min{height:auto}
-#chat-dock.min .cd-body,#chat-dock.min .cd-foot{display:none}
+#chat-dock.min .cd-body,#chat-dock.min .cd-foot,#chat-dock.min #cd-feature-panel{display:none}
+#cd-feature-panel{padding:0 12px;max-height:36%;overflow:auto}
+.chat-feature-guide{margin:8px 0}.chat-feature-guide summary{cursor:pointer}
 .cd-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line-soft);
   background:var(--surface-2)}
 .cd-head b{font-size:13.5px;flex:1}
@@ -19199,7 +21390,7 @@ JS += r"""
       btn.title=adv?'Showing all advanced sections expanded — click for Simple view'
                    :'Clean Simple view (advanced sections folded) — click for Advanced view';
     }
-    for(const prefix of ['up','status','stats']){
+    for(const prefix of ['up','status','stats','health']){
       const panel=document.getElementById(prefix+'-advanced-card');
       const toggle=document.getElementById(prefix+'-advanced-toggle');
       if(!panel||!toggle)continue;
@@ -19321,7 +21512,7 @@ JS += r"""
     // lines say what a thing is, the rest is there when somebody wants it.
     document.querySelectorAll('#page p.help:not([data-fold])').forEach(p=>{
       p.dataset.fold='1';
-      if((p.textContent||'').trim().length<220||p.closest('.modal,.stats-full-help'))return;
+      if((p.textContent||'').trim().length<220||p.closest('.modal,.stats-full-help,.health-technical,.health-technical-content'))return;
       p.classList.add('clamp');
       const b=document.createElement('button');b.type='button';b.className='help-more';b.textContent='More';
       b.onclick=()=>{const open=p.classList.toggle('clamp');b.textContent=open?'More':'Less';};
@@ -19394,7 +21585,8 @@ JS += r"""
       const body=document.getElementById('cd-body');
       const input=document.getElementById('cd-input');
       const sendBtn=document.getElementById('cd-send');
-      let loaded=false, loading=false, busy=false, suppressClick=false;
+      wireChatFeatureGuide(document.getElementById('cd-feature-panel'),input);
+      let loading=false, suppressClick=false;
       const isHidden=()=>{try{return localStorage.getItem(HIDE_KEY)==='1';}catch{return false;}};
       const readPos=()=>{try{const p=JSON.parse(localStorage.getItem(POS_KEY)||'null');return p&&typeof p.left==='number'&&typeof p.top==='number'?p:null;}catch{return null;}};
       const savePos=p=>{try{if(p)localStorage.setItem(POS_KEY,JSON.stringify(p));else localStorage.removeItem(POS_KEY);}catch{}};
@@ -19431,16 +21623,19 @@ JS += r"""
       // Drag-to-move with 6px threshold so normal clicks still open chat cleanly
       let drag=null;
       fabWrap.addEventListener('pointerdown',e=>{
-        if(e.button!==0||(fabHide&&fabHide.contains(e.target))) return;
+        if(!e.isPrimary||e.button!==0||(fabHide&&fabHide.contains(e.target))) return;
+        suppressClick=false;
         const r=fabWrap.getBoundingClientRect();
         drag={id:e.pointerId,sx:e.clientX,sy:e.clientY,ox:r.left,oy:r.top,moved:false};
-        try{fabWrap.setPointerCapture(e.pointerId);}catch{}
       });
-      fabWrap.addEventListener('pointermove',e=>{
+      window.addEventListener('pointermove',e=>{
         if(!drag||e.pointerId!==drag.id) return;
         const dx=e.clientX-drag.sx, dy=e.clientY-drag.sy;
         if(!drag.moved&&Math.hypot(dx,dy)<6) return;
-        drag.moved=true;
+        if(!drag.moved){
+          drag.moved=true;
+          try{fabWrap.setPointerCapture(e.pointerId);}catch{}
+        }
         fabWrap.classList.add('dragging');
         applyPos({left:drag.ox+dx,top:drag.oy+dy});
       });
@@ -19457,8 +21652,9 @@ JS += r"""
           setTimeout(()=>{suppressClick=false;},0);
         }
       };
-      fabWrap.addEventListener('pointerup',endDrag);
-      fabWrap.addEventListener('pointercancel',endDrag);
+      window.addEventListener('pointerup',endDrag);
+      window.addEventListener('pointercancel',endDrag);
+      fabWrap.addEventListener('lostpointercapture',endDrag);
       if(fabHide){
         fabHide.onclick=e=>{
           e.stopPropagation();
@@ -19490,7 +21686,7 @@ JS += r"""
           +'<div class="row" style="margin-top:6px;gap:6px"><button type="button" class="mini accent" data-cdok>Confirm</button>'
           +'<button type="button" class="mini" data-cdno>Cancel</button></div>','bot');
         const answer=approve=>{
-          if(busy||loading) return;
+          if(CHAT_BUSY||loading) return;
           box.querySelectorAll('button').forEach(b=>b.disabled=true);
           streamChat('/api/v1/chat/confirm',{id:ev.id,approve});
         };
@@ -19513,13 +21709,14 @@ JS += r"""
         if(sg) sg.onclick=()=>{dock.hidden=true;syncDockVisibility();go('assistant');};
       };
       const loadDock=async()=>{
-        if(loaded||loading) return;
+        if(CHAT_BUSY||loading) return;
+        const revision=CHAT_REVISION;
         loading=true;
         if(sendBtn) sendBtn.disabled=true;
         body.innerHTML='<div class="help">Connecting to ROMarr AI…</div>';
         try{
           const hist=await j('/api/v1/chat/history');
-          loaded=true;
+          if(CHAT_BUSY||revision!==CHAT_REVISION) return;
           const msgs=hist.messages||[];
           if(!msgs.length){renderWelcome(!!hist.enabled);return;}
           body.innerHTML='';
@@ -19529,11 +21726,14 @@ JS += r"""
           });
           (hist.pending||[]).forEach(addConfirm);
         }catch(_){renderWelcome(false);}
-        finally{loading=false; if(sendBtn&&!busy) sendBtn.disabled=false;}
+        finally{
+          loading=false; sendBtn.disabled=CHAT_BUSY;
+          if(!CHAT_BUSY&&revision!==CHAT_REVISION&&!dock.hidden) loadDock();
+        }
       };
       const streamChat=async(url,payload)=>{
-        if(busy||loading) return;
-        busy=true; if(sendBtn) sendBtn.disabled=true;
+        if(CHAT_BUSY||loading) return;
+        chatSync(true,'dock');
         let bot=null;
         const botNode=()=>{if(!bot) bot=addMsg('','bot md'); return bot;};
         try{
@@ -19554,16 +21754,21 @@ JS += r"""
             body.scrollTop=body.scrollHeight;
           }
         }catch(err){addMsg('<span style="color:var(--bad)">'+esc(err.message||err)+'</span>','bot');}
-        finally{busy=false; if(sendBtn&&!loading) sendBtn.disabled=false;}
+        finally{chatSync(false,'dock');}
       };
       const submitDock=()=>{
         const text=(input.value||'').trim();
-        if(!text||busy||loading) return;
+        if(!text||CHAT_BUSY||loading) return;
         input.value='';
         addMsg(esc(text),'user');
         streamChat('/api/v1/chat',{message:text});
       };
-      fab.onclick=()=>{if(suppressClick)return;fabWrap.hidden=true;dock.hidden=false;dock.classList.remove('min');loadDock();input.focus();};
+      window.addEventListener('romarr:chat-sync',e=>{
+        sendBtn.disabled=e.detail.busy||loading;
+        if(!e.detail.busy&&e.detail.source!=='dock'&&!dock.hidden) loadDock();
+      });
+      // Suppress the pointer-generated trailing click, not keyboard activation.
+      fab.onclick=e=>{if(suppressClick&&e.detail!==0)return;fabWrap.hidden=true;dock.hidden=false;dock.classList.remove('min');loadDock();input.focus();};
       document.getElementById('cd-min').onclick=()=>dock.classList.toggle('min');
       document.getElementById('cd-close').onclick=()=>{dock.hidden=true;syncDockVisibility();};
       document.getElementById('cd-full').onclick=()=>{dock.hidden=true;go('assistant');};
@@ -19580,6 +21785,7 @@ JS += r"""
 APP_HEAD = ('<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'
             '<meta name="theme-color" content="#12141a">')
 APP_BOOT = """
+answerClicks(window,document);
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/service-worker.js', {scope:'/'}).catch(() => {});
 }
@@ -19645,7 +21851,8 @@ from .targets.ui_page import JS as _SEND_TO_JS  # noqa: E402
 JS += _SEND_TO_JS
 
 
-def page() -> str:
+def page(*, downloads_enabled: bool = True, app_store_mode: bool = False,
+         download_plugin_required: bool = False) -> str:
     """Render the shared web, desktop and mobile interface."""
     # Installers mark their own backend so packaged guidance is explicit.
     update_method = ""
@@ -19655,6 +21862,13 @@ def page() -> str:
         method = os.environ.get("ROMARR_INSTALL_METHOD")
         if method in ("lxc", "homeassistant", "truenas", "synology-spk", "qnap-qpkg", "asustor-apk"):
             update_method = f' data-romarr-update-method="{method}"'
+    policy_attrs = ""
+    if not downloads_enabled:
+        policy_attrs += ' data-downloads-enabled="0"'
+    if app_store_mode:
+        policy_attrs += ' data-app-store-mode="1"'
+    if download_plugin_required:
+        policy_attrs += ' data-download-plugin-required="1"'
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>ROMarr</title><meta name="viewport" content="width=device-width,initial-scale=1">
 {FAVICON_LINK}{APP_HEAD}<style>{CSS}</style><script>{THEME_BOOT}</script></head><body>
@@ -19664,15 +21878,17 @@ def page() -> str:
 <input id="sidebar-native-toggle" type="checkbox" aria-label="Toggle navigation" aria-controls="rail">
 <nav id="rail" aria-label="Main navigation"><div id="brand">{BRAND_ICON_SVG}ROM<span>arr</span></div>
 <button id="sidebar-close" type="button" aria-label="Close navigation">×</button>
-<div id="navwrap">{_nav_html()}</div>
+<div id="navwrap">{_nav_html(downloads_enabled=downloads_enabled, local_ios=app_store_mode and not downloads_enabled and not download_plugin_required)}</div>
 {_theme_control_html()}</nav>
 <div id="sidebar-scrim" hidden></div>
 <label id="sidebar-native-scrim" for="sidebar-native-toggle" aria-hidden="true"></label>
 <div id="main">
   <div id="top"><label id="sidebar-menu-native" for="sidebar-native-toggle">☰</label>
   <button id="sidebar-menu" type="button" aria-label="Open navigation"
-    aria-controls="rail" aria-expanded="false">☰</button><h1>Games</h1><button id="cmd-trigger" class="btn ghost" type="button" title="Quick jump or search any game">Quick Launch <kbd>⌘K</kbd></button><button id="ui-mode-toggle" class="btn ghost" type="button" aria-pressed="false" title="Toggle Simple / Advanced view">Simple view</button><button id="install-app" class="btn ghost" type="button" hidden>Install app</button><input id="search" aria-label="Filter current page" placeholder="Filter…" data-i18n-placeholder="Filter…" autocomplete="off"></div>
-  <main id="main-content" tabindex="-1"><div class="page" id="page"{update_method}></div></main>
+  <div id="top"><label id="sidebar-menu-native" for="sidebar-native-toggle">☰</label>
+  <button id="sidebar-menu" type="button" aria-label="Open navigation"
+    aria-controls="rail" aria-expanded="false">☰</button><h1>Games</h1><button id="cmd-trigger" class="btn ghost" type="button" title="Quick jump or search any game">Quick Launch <kbd>⌘K</kbd></button><button id="top-dl-pill" class="btn ghost dlm-top-pill" type="button" hidden title="Active downloads across all clients"></button><button id="ui-mode-toggle" class="btn ghost" type="button" aria-pressed="false" title="Toggle Simple / Advanced view">Simple view</button><button id="install-app" class="btn ghost" type="button" hidden>Install app</button><input id="search" aria-label="Filter current page" placeholder="Filter…" data-i18n-placeholder="Filter…" autocomplete="off"></div>
+  <main id="main-content" tabindex="-1"><div class="page" id="page"{update_method}{policy_attrs}></div></main>
 </div>
 <div id="chat-dock-fab-wrap"><button id="chat-dock-fab" type="button" aria-label="Open AI Assistant" title="Open ROMarr AI Assistant (drag to move)">✦ AI Chat</button><button id="chat-dock-fab-hide" type="button" aria-label="Hide AI Chat button" title="Hide AI Chat button (restore in Appearance or Quick Launch)">×</button></div>
 <aside id="chat-dock" aria-label="AI Assistant" hidden>
@@ -19683,6 +21899,7 @@ def page() -> str:
     <button type="button" class="mini" id="cd-close" title="Close">×</button>
   </div>
   <div class="cd-body" id="cd-body" aria-live="polite"></div>
+  <div id="cd-feature-panel"></div>
   <div class="cd-foot">
     <textarea id="cd-input" rows="1" maxlength="4000" placeholder="Ask ROMarr AI…"></textarea>
     <button type="button" class="btn" id="cd-send">Send</button>
@@ -19840,6 +22057,16 @@ CSS += """
 .theme-filter{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
 .theme-filter button[aria-pressed="true"]{border-color:var(--accent-line);color:var(--accent-text);
   background:var(--accent-soft)}
+.theme-seasonal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:12px;padding:12px 14px;margin:0 0 14px;background:var(--surface-2);
+  border:1px solid var(--line);border-radius:var(--r-md)}
+.theme-seasonal-copy{flex:1 1 280px;min-width:0}
+.theme-seasonal-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;font-size:13.5px}
+.theme-seasonal-copy .desc{font-size:12.5px;color:var(--fg-2);line-height:1.45}
+.theme-seasonal-ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.theme-season-label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+.theme-season-label select{font-size:12px;padding:4px 8px;background:var(--bg);color:var(--fg);
+  border:1px solid var(--line);border-radius:var(--r-sm)}
 .theme-share textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .theme-steps{margin:6px 0 10px 18px;line-height:1.7;color:var(--fg-2);font-size:13px}
 """

@@ -18,6 +18,7 @@ ROMarr can import files you already have with only a destination folder. Searchi
 - [Windows source install](#windows-source-install)
 - [First run: claiming the install](#first-run-claiming-the-install)
 - [The rule that catches everyone](#the-rule-that-catches-everyone)
+- [Connect optional services](#connect-optional-services)
 - [Configuration reference](#configuration-reference)
 - [Where your data lives](#where-your-data-lives)
 - [Backing up](#backing-up)
@@ -470,6 +471,29 @@ ROMarr connects directly to dedicated living room cabinets, Raspberry Pi micro-c
 
 In ROMarr, navigate to **Library Shell & Device Fleet** -> **Device Fleet** to audit existing scraped images, run Igir 1G1R deduplication against verified No-Intro/Redump DATs, and push updated `gamelist.xml` files.
 
+For SSH and rclone, each generated plan has a private staging folder in the shell
+operator's home, named `~/.romarr-stage-<device>-<id>`. Retrying a failed copy
+uses a fresh attempt; it may temporarily require additional disk space. Only a
+completed attempt is sent, and a successful send removes the staging data. To
+abandon a plan, use its **Only if abandoning this plan: discard its local staging
+copy** command. It removes only that plan's local staging, not device files.
+
+A sibling `.claim` directory prevents concurrent commands. An empty claim remains
+after sending or discarding so the old plan cannot be reused. If a shell is killed
+or a plan is lost, generate a new plan. Inspect the exact staging and claim
+directories before recovering space; never remove a claim while any command for
+that plan is running, and never reuse a retired plan.
+
+Remote plans also keep a private `~/.romarr-destination-<hash>` directory in
+the same operator's home. Only the latest completed copy for that configured
+SSH login/path or rclone target can send; a replacement also supersedes older
+Mirror copies. Use the same shell account and exact destination spelling;
+different aliases or machines do not share this state. Regenerate saved commands
+from before this protection. A killed shell can leave a destination `lock` behind.
+Before removing only that empty lock, verify that no copy or send for that
+destination is running; preserve the destination's `current` file and never
+reuse retired plans.
+
 | Device Fleet Sync Planner | Handheld & Console Profiles |
 |---|---|
 | ![Device Fleet non-destructive 1G1R sync planner](img/device-fleet.png) | ![Device Fleet cards for ES-DE, RetroPie, Batocera, Steam Deck, and Android handhelds](img/portal-fleet.png) |
@@ -605,10 +629,16 @@ status page says so and names the Settings page as the fix.
 
 ### Connect GG Requestz
 
+Use the optional GG Requestz step in ROMarr’s Setup Guide to find this
+handoff. If you do not have GG Requestz installed, see its
+[official quickstart](https://github.com/XTREEMMAK/ggrequestz/blob/main/docs/setup/QUICKSTART.md).
+The guide reports whether the service link is configured; it does not
+send a test request, confirm delivery, or change approval settings.
+
 Request delivery is configured on the **GG Requestz side**. ROMarr's
 `GGREQUESTZ_URL` only adds and checks the link shown on the System page; it does
-not tell GG Requestz where to send anything. Open **System → GG Requestz
-requests** in ROMarr to build the value, then add it to the GG Requestz
+not tell GG Requestz where to send anything. Open **System → Status**, select
+**Show Advanced**, and use **GG Requestz Webhook** to build the value. Add it to the GG Requestz
 container and restart that container:
 
 ```env
@@ -627,6 +657,42 @@ described for a standalone ROM Hub are not installed or needed in this image.
 
 The query parameter is a credential because GG Requestz cannot attach an API
 key header. Keep it private and use a trusted Docker network or HTTPS.
+
+---
+
+## Connect optional services
+
+Start with only the pieces you need. **Settings > Setup Guide** links to the
+same setup pages described below. ROMarr does not install external services,
+enable plugins, submit requests, or start downloads just by opening the guide.
+
+### Connect Prowlarr
+
+1. Install Prowlarr on a host you manage using the [Servarr quick start](https://wiki.servarr.com/en/prowlarr/quick-start-guide).
+   Add the indexers you're authorized to use and test them in Prowlarr first.
+2. Find Prowlarr's API key under **Settings > General**. In **ROMarr >
+   Settings > Indexers**, add **Prowlarr**, enter its base URL (including
+   its configured URL base, if any), and put the key in the separate API key
+   field. Don't add the key to the URL or paste it into logs or chat.
+3. Select **Test** before saving. If the services run in separate containers,
+   use the address ROMarr can reach, not ROMarr's own localhost. Use a
+   private network or trusted HTTPS endpoint.
+4. Configure a matching **Download Client** in ROMarr separately and test it.
+   Prowlarr is a search source, not the client that transfers the files.
+   If you already added the same source directly as Torznab or Newznab,
+   choose one connection unless you intentionally want both.
+
+### Pick the other pieces you need
+
+| If you want to… | Start here | Confirm before relying on it |
+|---|---|---|
+| Import or verify files you already own | **Libraries** or **Manual Import** | Choose a destination ROMarr can read and, for imports, write; verify and preview before copying. |
+| Connect RomM, Jellyfin/JellyEmu, Gaseous, Retrom or a different supported library | **Libraries** | Select the matching backend, confirm the address and library folder, and run the library test. |
+| Use Torznab, Newznab, or torrent RSS directly | **Indexers** | Pick its protocol, confirm access and categories, then test. Don't duplicate an existing Prowlarr entry. |
+| Transfer torrents, Usenet jobs or direct files | **Download Clients** | Test the matching client and confirm the completed directory is visible to ROMarr. See [the path rule](#the-rule-that-catches-everyone). |
+| Add a plugin, emulator, or metadata provider | **Plugins**, or the matching settings page | Review the source, permissions and prerequisites before installing; use the plugin's supported test or preview. See [plugin setup](PLUGINS.md). |
+| Accept requests from GG Requestz | **System > Status > Show Advanced > GG Requestz Webhook** | Configure delivery on the GG Requestz side. A saved URL does not prove webhook delivery. |
+| Add a webhook or notification target | **Settings > Connections** | Keep credentials in the connection form. Use its test only when you intend to send a test notification. |
 
 ---
 
@@ -1180,10 +1246,23 @@ ROMarr keeps its settings and state in `romarr.json` by default. To keep them in
 | Database | Example | Driver to install |
 | --- | --- | --- |
 | SQLite | `sqlite:////data/romarr.db` (four slashes for an absolute path) | none |
-| PostgreSQL | `postgresql://romarr:password@db:5432/romarr` | `pip install psycopg` |
+| PostgreSQL | `postgresql://romarr:password@db:5432/romarr` | `pip install "psycopg[binary]"` |
 | MariaDB or MySQL | `mariadb://romarr:password@db:3306/romarr` | `pip install pymysql` |
 
-On the first start ROMarr copies `romarr.json` into the database and keeps the file as a backup. To go back, remove the variable; the file then holds the state from before the move. The Status line under Settings, General shows which store is in use, never with the password.
+The Docker images already include both drivers, so there is nothing to install there. The one exception is PostgreSQL on 32-bit ARM (`linux/arm/v7`), where psycopg publishes no binary driver; use SQLite or MariaDB on those devices. Also on `linux/arm/v7`: MySQL 8's default `caching_sha2_password` login needs either TLS or the `cryptography` package, which that image cannot include. Use MariaDB, connect with `ssl-mode=REQUIRED` or stricter, or give the ROMarr user `mysql_native_password`.
+
+**TLS to the database.** Add the database client's own TLS options after `?` in the URL:
+
+| Database | Options | Example |
+| --- | --- | --- |
+| PostgreSQL | `sslmode` (`disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`), `sslrootcert`, `sslcert`, `sslkey` | `postgresql://romarr:password@db:5432/romarr?sslmode=verify-full&sslrootcert=/certs/ca.pem` |
+| MariaDB or MySQL | `ssl-mode` (`DISABLED`, `PREFERRED`, `REQUIRED`, `VERIFY_CA`, `VERIFY_IDENTITY`), `ssl-ca`, `ssl-cert`, `ssl-key` | `mariadb://romarr:password@db:3306/romarr?ssl-mode=VERIFY_IDENTITY&ssl-ca=/certs/ca.pem` |
+
+Without options, ROMarr uses TLS when the server offers it but does not check the server's certificate. On any network you don't fully trust, use `verify-full` or `VERIFY_IDENTITY`. With `REQUIRED` or stricter, ROMarr refuses to start if the session isn't encrypted. For MariaDB/MySQL, `ssl-ca` on its own means `VERIFY_CA`, as in the mysql client. Misspelt or unknown options stop start-up instead of being ignored.
+
+On the first start ROMarr copies `romarr.json` into the database's tables, reads them back to check them, and keeps the file as a backup. (Encrypted state, and a PostgreSQL database that is not UTF-8, get one document instead, which is not read back.) [DATABASE.md](DATABASE.md) describes the tables, updating, backups and going back. The Status line under Settings, General shows which store is in use, never with the password.
+
+**One ROMarr per database.** Each instance keeps the whole state in memory, so two on one database would overwrite each other. Each one claims the database while it starts, and the last to claim it, normally the one you started last, owns it. An earlier one that is still running stops its scheduled work and can no longer save; it logs an error, and the Status line says so when you open the page. Stop it, or give it its own database. An update that overlaps the old and new container for a moment is fine: the new one takes over, and if it fails to start it gives the database back. The old one then saves its own state again, over anything the new one had saved. It cannot do that if it is killed outright while starting (`kill -9`, out of memory) or loses its connection to the database. If the one you want to keep still says it is not saving, restart it. ROMarr 1.30.2 and older do not check, so stop those before starting another instance.
 
 ## Share a cache between instances
 

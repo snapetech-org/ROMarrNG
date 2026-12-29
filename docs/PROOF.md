@@ -98,6 +98,29 @@ trusted LAN; current deployments should terminate TLS and use `wss://`.
 `ROMARR_ALLOW_INSECURE_BROWSER_ENDPOINTS=true` is an explicit compatibility
 opt-in for a trusted isolated network where TLS is unavailable.
 
+**Re-verified 2026-12-15** at playwright **1.65.3** on both sides. CT 134
+downloaded `Chrome Headless Shell 159.0.8154.6` (playwright build v1255,
+125.7 MiB), the systemd unit was restarted, and the API answered for the
+saved browser row:
+
+```text
+POST /api/v1/downloadclient/test  ->  {"ok": true, "message": "Connected (connected to chromium 159.0.8154.6)"}
+GET  /api/v1/downloadclient/browser -> {"configured": true, "available": true,
+                                        "reason": "connected to chromium 159.0.8154.6",
+                                        "endpoint": "ws:\u002f\u002f192.168.0.134:3000", "where": "remote"}
+```
+
+`locks/browser-runtime.txt` was regenerated for that pin: 24 entries, every
+hash checked against PyPI's own `digests.sha256` for that name/version, and
+the `playwright==1.65.3` line carries only the two wheels this image can
+install (`manylinux_x86_64` and `manylinux_aarch64`) — the other nine wheels
+published for that release (macOS, Windows, source) are dropped as dead
+weight. `locks/ci.txt` (55 entries) installs with `--require-hashes` on
+CPython 3.13, which is what the lock was compiled for
+(`uv pip compile --universal --python-version 3.13`); on a 3.11 venv it
+correctly refuses `audioop-lts==0.2.2`, whose only wheels are abi3 for
+3.13+, rather than falling back to a source build.
+
 | Claim | How it is proven | Evidence |
 |---|---|---|
 | ROMarr drives a browser in another container over a WebSocket | A real `playwright run-server` on the separate container and the pip package (no browser) on the ROMarr host. `POST /api/v1/downloadclient/test` for the saved row answered `{"ok": true, "message": "Connected"}`, and the client list reports `"detail": "connected to chromium 151.0.7922.34"` | Run 2026-08-12 against ROMarr at commit `d0931bc` on LXC 182 with `ROMARR_ALLOW_INSECURE_BROWSER_ENDPOINTS=true` on the isolated trusted LAN. Both sides pinned to playwright **1.62.0** — a version skew between client and run-server is the first thing to check if this ever stops connecting |

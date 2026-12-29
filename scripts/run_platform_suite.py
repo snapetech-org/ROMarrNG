@@ -28,7 +28,7 @@ def run_batch(batch: list[str], pytest_args: list[str]) -> int:
     label = Path(batch[0]).name
     log_batch(label, f"Starting batch ({len(batch)} modules)")
     with TemporaryDirectory(prefix="romarr-pytest-") as directory:
-        with subprocess.Popen(
+        with subprocess.Popen(  # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1, python.lang.compatibility.python36.python36-compatibility-Popen2 -- supported runtime starts at Python 3.11; encoding= and errors= are available since 3.6
             [
                 sys.executable, "-u", "-X", "utf8", "-m", "pytest", "-q",
                 "-p", "no:cacheprovider", "-rfsE", *pytest_args,

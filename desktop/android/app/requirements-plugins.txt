@@ -3,7 +3,7 @@
 # an unreviewed release. scripts/build-android-wheels.sh builds native wheels for
 # pydantic-core, cffi, cryptography, and pycryptodomex. rom-hub is pinned to a commit with its in-process host and
 # its installs without git (rom_hub.broker.inprocess, Registry._fetch_archive).
-rom-hub @ https://github.com/BlizzHacker/rom-hub/archive/de473504e3fce79d164dc8fc33145b7ae900bb87.tar.gz
+rom-hub @ https://github.com/BlizzHacker/rom-hub/archive/da5a1811bac2e477e87bdb026f311d3ff9cf834f.tar.gz
 pydantic==2.14.4
 pydantic-core==2.50.5
 annotated-types==0.8.0

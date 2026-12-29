@@ -63,6 +63,24 @@ PLATFORM_CATEGORIES = {
     "ps3": (1080,), "ps4": (1180,), "psp": (1020,), "psvita": (1120,),
     "3ds": (1110,), "wiiu": (1130,), "xbox360": (1050, 1070),
 }
+#: The platform each Newznab console category names, for these and the
+#: platforms without packages. 1000 and 1090 (Other) name none, and neither do
+#: 1030 (Wii) and 1060 (WiiWare): indexers file GameCube releases there too,
+#: having no category for them.
+CATEGORY_PLATFORMS = {
+    **{category: slug for slug, ids in PLATFORM_CATEGORIES.items() for category in ids},
+    1010: "nds", 1040: "xbox",
+}
+
+
+def filed_under(categories) -> str:
+    """The one platform an indexer filed a release under, or "".
+
+    A tracker that maps one of its own categories to several of these has not
+    said which console it is, so more than one platform answers "" too.
+    """
+    named = {CATEGORY_PLATFORMS[c] for c in categories if c in CATEGORY_PLATFORMS}
+    return named.pop() if len(named) == 1 else ""
 
 BASE, UPDATE, DLC = "base", "update", "dlc"
 #: Every part a request may ask for, in display order.
@@ -118,9 +136,26 @@ def _kind_of(word: str) -> str:
     return UPDATE if _squash(word) in _UPDATE_KEYS else DLC
 
 
+_MAX_CONNECTOR_WINDOW = 128
+
+
+def _connector_start(text: str, end: int | None = None) -> int | None:
+    """Start index of the connector ("+", "incl") ending `text[:end]` once filler is skipped."""
+    stop = len(text) if end is None else end
+    offset = max(0, stop - _MAX_CONNECTOR_WINDOW)
+    window = text[offset:stop].lower()
+    trimmed = _FILLER_RE.sub("", window)
+    match = _CONNECTOR_RE.search(trimmed)
+    if match is None:
+        return None
+    return offset + match.start()
+
+
 def _connector(text: str):
     """The connector ("+", "incl") ending `text` once filler is skipped, or None."""
-    return _CONNECTOR_RE.search(_FILLER_RE.sub("", text.lower()))
+    offset = max(0, len(text) - _MAX_CONNECTOR_WINDOW)
+    window = text[offset:].lower()
+    return _CONNECTOR_RE.search(_FILLER_RE.sub("", window))
 
 
 def _word_count(text: str, word: str) -> int:
@@ -131,13 +166,19 @@ def _word_count(text: str, word: str) -> int:
 def _markers(lowered: str, wanted: str):
     """Yield (start, kind, joined) for each update/DLC word not in `wanted`."""
     seen: dict[str, int] = {}
+    wanted_limits: dict[str, int] = {}
     for match in _MARKER_RE.finditer(lowered):
         word = match.group("word")
         key = re.sub(r"[ ._-]", " ", word)
         seen[key] = seen.get(key, 0) + 1
-        if wanted and seen[key] <= _word_count(wanted, key):
-            continue
-        yield match.start(), _kind_of(word), _connector(lowered[:match.start()]) is not None
+        if wanted:
+            limit = wanted_limits.get(key)
+            if limit is None:
+                limit = _word_count(wanted, key)
+                wanted_limits[key] = limit
+            if seen[key] <= limit:
+                continue
+        yield match.start(), _kind_of(word), _connector_start(lowered, match.start()) is not None
 
 
 def title_before_parts(title: str, wanted: str = "") -> str:
@@ -151,14 +192,14 @@ def title_before_parts(title: str, wanted: str = "") -> str:
     first = next(_markers(title.lower(), wanted), None)
     if first is None:
         return title
-    core = title[:first[0]]
+    end = first[0]
     while True:
         # Filler words ("all", "3", "v1.05") are skipped only to reach a
         # connector behind them; a number that is part of the name stays.
-        connector = _connector(core)
-        if connector is None:
-            return core.rstrip(" ._-:([{")
-        core = core[:connector.start()]
+        conn_start = _connector_start(title, end)
+        if conn_start is None:
+            return title[:end].rstrip(" ._-:([{")
+        end = conn_start
 
 
 #: Editions that ship the game with its DLC: "GOTY", "Game of the Year",
@@ -251,6 +292,15 @@ def normalise_parts(value) -> tuple[str, ...]:
 
 # -- package files ----------------------------------------------------------
 
+#: Scene Switch releases add ".hdf" to a package's name.
+_DISGUISED_RE = re.compile(r"(\.(?:nsp|nsz|xci|xcz))\.hdf$", re.IGNORECASE)
+
+
+def real_name(name: str) -> str:
+    """A Switch package's name without the ".hdf" a release group added."""
+    return _DISGUISED_RE.sub(r"\1", str(name))
+
+
 _MAGIC = b"\x7fCNT"
 #: Bytes at the start of a package that hold every field `parse_header` reads.
 HEADER_SIZE = 0x80
@@ -277,6 +327,12 @@ _SERIAL_PLATFORMS = {
 #: PlayStation serials: PS4/PS5, PS3, Vita and PSP disc and digital prefixes.
 _TITLE_ID_RE = re.compile(
     r"(?<![A-Za-z0-9])(?P<tid>(?:" + "|".join(_SERIAL_PLATFORMS) + r")[-_]?\d{5})(?![0-9])",
+    re.IGNORECASE)
+#: Serials of PS1 and PS2 discs. Which of the two consoles is not in the serial.
+_DISC_SERIALS = frozenset(("SLUS", "SLES", "SLED", "SLPS", "SLPM", "SLAJ", "SLKA",
+                           "SCUS", "SCES", "SCED", "SCPS", "SCAJ", "SCKA"))
+_SERIAL_WORD_RE = re.compile(
+    "(?:" + "|".join((*_SERIAL_PLATFORMS, *sorted(_DISC_SERIALS))) + r")(?P<number>\d{5})?",
     re.IGNORECASE)
 _SWITCH_TID_RE = re.compile(r"\[([0-9a-fA-F]{16})\]")
 _HIGH_WORD_TID_RE = re.compile(r"(?<![0-9a-fA-F])(000[45][0-9a-fA-F]{4})([0-9a-fA-F]{8})(?![0-9a-fA-F])")
@@ -305,6 +361,17 @@ class PackageHeader:
         return ""
 
 
+def starts_with_serial(words: list[str]) -> bool:
+    """Whether `words` begin with a PlayStation serial: "cusa00900", "slus 200 62"."""
+    found = _SERIAL_WORD_RE.fullmatch(words[0]) if words else None
+    if found is None:
+        return False
+    # Split, the number is one word ("CUSA-00900") or two ("SLUS_211.15").
+    return (bool(found["number"])
+            or re.fullmatch(r"\d{5}", "".join(words[1:2])) is not None
+            or re.fullmatch(r"\d{3} \d{2}", " ".join(words[1:3])) is not None)
+
+
 def parse_header(data: bytes | None) -> PackageHeader | None:
     """Decode the first 128 bytes of a PS4 ``.pkg``; None if it is not one."""
     if not data or len(data) < HEADER_SIZE or data[:4] != _MAGIC:
@@ -324,6 +391,24 @@ def read_head(path: Path, size: int) -> bytes | None:
             return handle.read(size)
     except OSError:
         return None
+
+
+def wiiu_tmd_role(path: Path) -> str:
+    """BASE, UPDATE or DLC for a Wii U ``title.tmd``, or "" when it is neither.
+
+    The metadata file of an installable title holds its 8-byte title ID at
+    offset 0x18C, after a 0x140-byte signature block and the issuer.
+    """
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return ""
+        with open(path, "rb") as handle:
+            head = handle.read(0x194)
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return ""
+    if len(head) < 0x194 or head[:4] != b"\x00\x01\x00\x04":
+        return ""
+    return _HIGH_WORD_ROLES["wiiu"].get(head[0x18C:0x190].hex(), "")
 
 
 def read_header(path: Path) -> PackageHeader | None:
@@ -527,10 +612,14 @@ def _folder_families(folder: Path, platform_slug: str, extensions) -> set[str]:
                  if f.name.lower().endswith(suffixes) and f.is_file(follow_symlinks=False)]
     except OSError:
         return set()
+    from .package_facts import of_file      # it builds on this module
     found = set()
     for package in files:
         header = read_header(Path(package.path)) if platform_slug in HEADER_PLATFORMS else None
         role, family = describe_package(package.name, platform_slug, header)
+        if not family:
+            inside = of_file(Path(package.path), platform_slug)
+            role, family = inside.role or role, inside.family
         if role == BASE and family:
             found.add(family)
     return found

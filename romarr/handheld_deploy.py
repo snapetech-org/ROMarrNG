@@ -416,7 +416,7 @@ def run(preset: dict, *, source: Path, kind: str, protected: list[str], password
         env["RCLONE_SFTP_KNOWN_HOSTS_FILE"] = str(trust)
         copies, deletes, errors, other = [], [], [], []
         stats: dict = {}
-        proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE,  # noqa: S603
+        proc = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE,  # noqa: S603  # nosemgrep: python.lang.compatibility.python36.python36-compatibility-Popen1 -- supported runtime starts at Python 3.11; errors= is available since 3.6
                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                 text=True, errors="replace")
         assert proc.stdout is not None

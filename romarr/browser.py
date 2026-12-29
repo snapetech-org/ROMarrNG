@@ -56,6 +56,9 @@ log = logging.getLogger(__name__)
 # need a non-root account and a kernel/container that permits its sandbox.
 LAUNCH_ARGS = ("--disable-dev-shm-usage",)
 
+STATUS_CONNECT_MS = 10_000
+FETCH_CONNECT_MS = 30_000
+
 #: Text that means the page in front of us is a challenge rather than the
 #: page we asked for. Finding any of these ends the fetch: the answer to a
 #: challenge is to stop, not to try harder.
@@ -149,31 +152,11 @@ def split_control(url: str) -> tuple[str, str]:
     return url, ""
 
 
-def _open(pw, endpoint: str, *, downloads_path: str = ""):
-    """Get hold of a browser, from whichever of the three places it lives.
-
-    The endpoint's scheme picks the shape, and the difference is not cosmetic
-    -- it decides whether the downloaded bytes can get back here at all:
-
-      * blank -- launch Chromium on this machine. Everything is local.
-      * wss:// -- a `playwright run-server` on the browser's host. The driver
-        runs THERE, owns the finished download, and streams it back over the
-        same socket. This is the shape to use for a browser in another
-        container, because it needs no shared filesystem.
-      * https:// -- a TLS proxy to a bare `chromium --headless
-        --remote-debugging-port`. Playwright's driver runs HERE and tells that
-        Chromium to save into a path on this machine; a Chromium on another
-        host duly creates that path on its own disk and the file never arrives.
-        It works when the two share a directory, and `remote_dir` is how that
-        is declared. Plain HTTP is accepted only on loopback unless the
-        operator enables ROMARR_ALLOW_INSECURE_BROWSER_ENDPOINTS.
-    """
+def _open(pw, endpoint: str, *, downloads_path: str = "", timeout_ms: int = FETCH_CONNECT_MS):
+    """Open a browser with bounded connection time and safe endpoint handling."""
     if not endpoint:
-        options = {
-            "headless": True,
-            "chromium_sandbox": True,
-            "args": list(LAUNCH_ARGS),
-        }
+        options = {"headless": True, "chromium_sandbox": True,
+                   "args": list(LAUNCH_ARGS), "timeout": timeout_ms}
         if downloads_path:
             options["downloads_path"] = downloads_path
         return pw.chromium.launch(**options)
@@ -182,12 +165,10 @@ def _open(pw, endpoint: str, *, downloads_path: str = ""):
         raise ValueError("Browser endpoint must use WebSocket or HTTP transport")
     if not parsed.hostname or parsed.username or parsed.password:
         raise ValueError("Browser endpoint must have a host and no URL credentials")
-
     try:
         loopback = ipaddress.ip_address(parsed.hostname).is_loopback
     except ValueError:
         loopback = parsed.hostname.rstrip(".").lower() == "localhost"
-
     allow_insecure = os.environ.get(
         "ROMARR_ALLOW_INSECURE_BROWSER_ENDPOINTS", ""
     ).strip().lower() in {"1", "true", "yes", "on"}
@@ -195,13 +176,23 @@ def _open(pw, endpoint: str, *, downloads_path: str = ""):
         raise ValueError(
             "Remote browser endpoints must use TLS; set "
             "ROMARR_ALLOW_INSECURE_BROWSER_ENDPOINTS=true only on an "
-            "isolated trusted network if TLS cannot be configured"
-        )
-
-    if parsed.scheme in {"ws", "wss"}:
-        return pw.chromium.connect(endpoint)
-    return pw.chromium.connect_over_cdp(endpoint)
-
+            "isolated trusted network if TLS cannot be configured")
+    websocket = parsed.scheme in {"ws", "wss"}
+    try:
+        if websocket:
+            return pw.chromium.connect(endpoint, timeout=timeout_ms)
+        return pw.chromium.connect_over_cdp(endpoint, timeout=timeout_ms)
+    except Exception as err:
+        protocol = "Playwright WebSocket" if websocket else "Chromium CDP"
+        kind = type(err)
+        timed_out = kind.__name__ == "TimeoutError"
+        if not timed_out and websocket and kind.__name__ == "Error":
+            timed_out = (kind.__module__ == "playwright._impl._errors"
+                         and str(err) == f"Timeout {timeout_ms}ms exceeded")
+        outcome = "connection timed out" if timed_out else "connection failed"
+        raise Unavailable(
+            f"{protocol} {outcome}. Check that the remote browser is running "
+            "and that Browser Host uses the correct transport.") from None
 
 def availability(endpoint: str = "") -> tuple[bool, str]:
     """Whether a browser can be driven from here, and why not when it cannot.
@@ -216,14 +207,18 @@ def availability(endpoint: str = "") -> tuple[bool, str]:
         return False, str(err)
     try:
         with sync_playwright() as pw:
-            browser = _open(pw, endpoint)
+            browser = _open(pw, endpoint, timeout_ms=STATUS_CONNECT_MS)
             version = browser.version
             browser.close()
             return True, (f"connected to chromium {version}" if endpoint
                           else f"chromium {version}")
+    except Unavailable as err:
+        return False, str(err)
     except Exception as err:
-        # Anything from "no browser binary" to "that host is not listening".
-        # The class name plus the message is what tells those apart.
+        if endpoint:
+            return False, "Could not check the remote browser. Verify the remote browser and Browser Host."
+        # Local launch errors still show installation issues, such as missing
+        # browser binaries and OS dependencies.
         return False, f"{type(err).__name__}: {err}"
 
 
@@ -348,7 +343,8 @@ def fetch(page_url: str, destination: Path, *, control: str = "",
     import tempfile
     with tempfile.TemporaryDirectory(prefix=".romarr-browser-", dir=destination) as temporary:
         with sync_playwright() as pw:
-            browser = _open(pw, endpoint, downloads_path=temporary)
+            browser = _open(pw, endpoint, downloads_path=temporary,
+                                timeout_ms=min(timeout * 1000, FETCH_CONNECT_MS))
             try:
                 context = browser.new_context(
                     accept_downloads=True,

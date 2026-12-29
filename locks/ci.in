@@ -4,6 +4,6 @@
 -r ../requirements.txt
 -r ../requirements-discord.txt
 pytest
-PyYAML==6.0.4
+PyYAML==6.0.5
 mcp==1.30.0
-rom-hub @ https://github.com/BlizzHacker/rom-hub/archive/985ddf50373dc42fcab578ee2792537f02333814.tar.gz ; python_version >= '3.12'
+rom-hub @ https://github.com/BlizzHacker/rom-hub/archive/da5a1811bac2e477e87bdb026f311d3ff9cf834f.tar.gz

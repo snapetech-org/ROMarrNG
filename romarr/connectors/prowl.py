@@ -77,7 +77,7 @@ def _post(url: str, form: dict) -> tuple[int, bytes, str]:
     request.add_header("User-Agent", USER_AGENT)
     request.add_header("Content-Type", "application/x-www-form-urlencoded")
     try:
-        with urllib.request.urlopen(request, timeout=notify.TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=notify.TIMEOUT) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- operator-configured endpoint is restricted to HTTP or HTTPS above
             return response.status, response.read(65536), ""
     except urllib.error.HTTPError as exc:
         try:

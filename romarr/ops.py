@@ -168,9 +168,12 @@ DEFAULT_LIMITS = {
     "search": (30, 60),
     "download": (60, 60),
     "integration": (120, 60),
+    "monitor": (240, 60),
+    "covers": (240, 60),
     "general": (300, 60),
     "upload": (1024, 60),
     "assets": (10000, 60),
+    "covers": (1200, 60),
 }
 
 
@@ -225,12 +228,16 @@ class RateLimiter:
             return "integration"
         if path.startswith("/api/v1/manualimport/upload/"):
             return "upload"
+        if path == "/api/v1/library/cover":
+            return "covers"
         if "/login" in path:
             return "login"
         if "/assets/" in path or "/api/v1/asset" in path or "/api/v1/portal/proxy" in path:
             return "assets"
         if "/search" in path or "/release" in path or "/candidates" in path:
             return "search"
+        if path == "/api/v1/downloads/monitor":
+            return "monitor"
         if "/grab" in path or "/download" in path or "/queue" in path:
             return "download"
         return "general"

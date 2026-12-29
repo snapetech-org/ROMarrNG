@@ -194,8 +194,8 @@ def test_answer_says_no_browser_here_and_hands_over_the_token():
 
 
 def test_clean_error_hides_credentials():
-    msg = _clean_error('failed: {"access_token":"ya29.SECRET","refresh_token":"1//R"} password=hunter2')
-    assert "SECRET" not in msg and "1//R" not in msg and "hunter2" not in msg
+    msg = _clean_error('failed: {"access_token":"sample-token","refresh_token":"sample-refresh"} password=fixture-pass')
+    assert "sample-token" not in msg and "sample-refresh" not in msg and "fixture-pass" not in msg
 
 
 def test_simplify_provider_marks_oauth_and_hides_token_fields():
@@ -507,6 +507,14 @@ def test_native_signin_needs_an_app_and_uses_pkce(cloud):
 def test_native_callback_rejects_unknown_state(cloud):
     with pytest.raises(CloudError, match="unknown or expired"):
         cloud.native_callback({"state": "nope", "code": "c"})
+
+
+def test_native_callback_preserves_pending_rclone_signin(cloud):
+    rclone_pending = {"engine": "rclone", "name": "gd", "type": "drive", "at": 1e12}
+    cloud._pending["rclone"] = rclone_pending
+    with pytest.raises(CloudError, match="unknown or expired"):
+        cloud.native_callback({"state": "rclone", "code": "c"})
+    assert cloud._pending.get("rclone") is rclone_pending
 
 
 def test_native_callback_exchanges_and_stores_token_out_of_settings(cloud, svc, monkeypatch):

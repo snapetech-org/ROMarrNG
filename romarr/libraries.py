@@ -27,6 +27,7 @@ import logging
 import os
 import re
 import threading
+import stat
 import time
 from collections import deque
 from itertools import islice
@@ -36,6 +37,9 @@ from typing import Protocol, runtime_checkable
 from urllib.parse import urlsplit
 
 from .platforms import CARTRIDGE, resolve as resolve_platform
+from .game_packages import BASE, read_head, wiiu_tmd_role
+from .selection import (XBOX360_GAME_CONTENT, XBOX360_HEADER_SIZE,
+                        is_xbox360_package_header, xbox360_package_is_game)
 
 import requests
 
@@ -147,6 +151,14 @@ class Game:
     media_status: str = ""
     media_missing: tuple[str, ...] = ()
     scan_generation: str = ""
+    #: The game's own folder when the game is a folder rather than one file
+    #: (multi-disc sets, Xbox 360 GoD/XBLA/XEX layouts), else "". A launch
+    #: file such as `default.xex` or a hex package header names nothing, so
+    #: media and gamelist entries are keyed on this folder instead.
+    folder: str = ""
+    #: Optional display label for a file-named row. The original name stays
+    #: the annotation, title matching and compatibility key.
+    identified_title: str = ""
 
 
 # Budget for the background shelf fetch. Nothing waits on it, so it is
@@ -1156,15 +1168,29 @@ class FolderLibrary:
                      media_status="", media_missing=()) -> dict:
         """Create a folder-scan record, retaining Switch identity evidence."""
         switch_name, switch = self._switch_fields(path, platform)
+        path_is_file = path.is_file()
+        xbox_folder_file = (path_is_file and platform is not None
+                            and platform.slug == "xbox360"
+                            and (path.name.lower() == "default.xex"
+                                 or self._is_package_header(path.name, path.parent)))
+        folder = path.parent if xbox_folder_file else path if path.is_dir() else None
+        launch = path
+        if path.is_dir() and platform and platform.directory_layout:
+            launch = path.joinpath(*platform.directory_layout[0].split("/"))
+        game_name = folder.name if folder is not None else (
+            switch_name or (path.stem if path_is_file else path.name))
         return {
             "id": item_id,
-            "name": switch_name or (path.stem if path.is_file() else path.name),
+            "name": game_name,
             "switch": switch,
             "platform": platform.name if platform else "",
             "platform_slug": platform.slug if platform else "",
-            "extension": path.suffix.lower() if path.is_file() else "",
+            "extension": launch.suffix.lower() if launch.is_file() else "",
+            "file_name": launch.name if launch.is_file() else "",
+            "local_path": str(launch) if launch.is_file() else "",
             "path": str(path),
             "locator": locator,
+            "folder": str(folder) if folder is not None else "",
             "library_id": self._source_id,
             "origin": "local",
             "provenance": "local",
@@ -1329,13 +1355,60 @@ class FolderLibrary:
                     if self._fs_call(lambda: entry.is_dir(follow_symlinks=False)):
                         if not self._skipped_dir(entry.name, directory):
                             yield Path(entry.path), True
-                    elif (os.path.splitext(entry.name)[1].lower() in exts
+                    elif ((os.path.splitext(entry.name)[1].lower() in exts
+                           or self._is_package_header(entry.name, directory)
+                           or self._is_wiiu_title(entry.name, directory))
                           and self._fs_call(entry.is_file)):
                         yield Path(entry.path), False
                 except OSError as err:
                     failures.append(type(err).__name__)
         except OSError as err:
             failures.append(type(err).__name__)
+
+    def _is_on_platform(self, path: Path, slug: str) -> bool:
+        raw = self._platform_of(path.parts[len(self._root.parts):])
+        platform = resolve_platform(self._resolve_folder_platform(raw))
+        return platform is not None and platform.slug == slug
+
+    def _is_xbox360_path(self, path: Path) -> bool:
+        return self._is_on_platform(path, "xbox360")
+
+    def _is_wiiu_title(self, name: str, directory: Path) -> bool:
+        """Whether this is the `title.tmd` of an installable Wii U game.
+
+        A game kept the way the console installs it is a folder of numbered
+        `.app` files, none of which looks like a ROM. Its `title.tmd` stands
+        for it. The title ID inside tells a game from an update or DLC, which
+        are laid out the same way and are not games of their own.
+        """
+        if (name.lower() != "title.tmd"
+                or len(self._under_platforms(directory.parts[len(self._root.parts):])) != 2
+                or not self._is_on_platform(directory / name, "wiiu")):
+            return False
+        return self._fs_call(lambda: wiiu_tmd_role(directory / name)) == BASE
+
+    def _is_package_header(self, name: str, directory: Path) -> bool:
+        """Whether an extensionless file is an Xbox 360 GoD/XBLA package header.
+
+        A Games-on-Demand or XBLA game has no file with an extension to find:
+        its header is a bare ID beside its `.data` parts. Without this, an
+        imported GoD folder holds no "ROM-looking" file and is never listed.
+        """
+        if "." in name or not self._is_xbox360_path(directory / name):
+            return False
+        sibling = directory / f"{name}.data"
+        try:
+            has_data = stat.S_ISDIR(self._fs_call(sibling.lstat).st_mode)
+        except FileNotFoundError:
+            has_data = False
+        if not is_xbox360_package_header(name, directory.name, has_data):
+            return False
+        if has_data or directory.name.lower() in XBOX360_GAME_CONTENT:
+            return True
+        # Known only by its content-ID name: its header has the last word, so
+        # a stripped DLC or title update is not listed as a game.
+        head = self._fs_call(lambda: read_head(directory / name, XBOX360_HEADER_SIZE))
+        return xbox360_package_is_game(head) is True
 
     def _game_files(self, folder: Path, exts: set[str], failures: list) -> list[Path]:
         """Every ROM-looking file under one game folder, at any depth."""
@@ -1352,11 +1425,19 @@ class FolderLibrary:
         return files
 
     def _launch_file(self, files: list[Path]) -> Path:
-        """The file that stands for a game folder: its playlist, else its largest."""
+        """The file that stands for a game folder.
+
+        Its playlist or disc sheet; else an Xbox 360 game's `default.xex`, the
+        shallowest one, which is what a console or Xenia boots; else its
+        largest file.
+        """
         for ext in self.LAUNCH_FILES:
             sheets = [f for f in files if f.suffix.lower() == ext]
             if sheets:
                 return min(sheets, key=lambda f: (len(f.parts), str(f)))
+        executables = [f for f in files if f.name.lower() == "default.xex" and self._is_xbox360_path(f)]
+        if executables:
+            return min(executables, key=lambda f: (len(f.parts), str(f)))
 
         def size(path: Path) -> int:
             try:
@@ -1463,7 +1544,8 @@ class FolderLibrary:
                        switch=switch,
                        extension=launch.suffix.lower(),
                        file_name=launch.name, local_path=str(launch),
-                       locator=game.relative_to(self._root).as_posix())
+                       locator=game.relative_to(self._root).as_posix(),
+                       folder="" if game == launch else str(game))
 
     def bind_catalog(self, catalog, source_id: str, config_revision: str) -> None:
         """Opt this source into durable scan generations."""
@@ -1731,7 +1813,11 @@ class FolderLibrary:
                        if platform else exts)
             if name in groups:
                 allowed.update((".cue", ".m3u"))
-            if suffix not in allowed:
+            xbox360_launch = (platform is not None and platform.slug == "xbox360"
+                              and name.lower() == "default.xex")
+            xbox360_package = (platform is not None and platform.slug == "xbox360"
+                               and self._is_package_header(name, path.parent))
+            if suffix not in allowed and not xbox360_launch and not xbox360_package:
                 skipped += 1
                 continue
             owner = referenced.get(name)

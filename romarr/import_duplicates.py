@@ -17,7 +17,7 @@ from .platforms import resolve
 
 def stream_sha1(source):
     """Hash physical bytes, retaining copier headers and bounded memory."""
-    digest = hashlib.sha1(usedforsecurity=False)
+    digest = hashlib.sha1(usedforsecurity=False)  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- No-Intro and Redump ROM identities use SHA-1 for compatibility, not signatures
     for block in iter(lambda: source.read(1024 * 1024), b""):
         digest.update(block)
     return digest.hexdigest()

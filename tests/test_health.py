@@ -22,6 +22,7 @@ import io
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from _test_http import open_loopback
 
 import pytest
 
@@ -582,7 +583,7 @@ def _call(url, *, method="GET", body=None, key=None):
     if key:
         request.add_header("X-Api-Key", key)
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with open_loopback(request, timeout=30) as response:
             return response.status, response.read(), response.headers
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(), exc.headers
@@ -597,6 +598,93 @@ def test_http_report_needs_a_credential_and_answers_json(served):
     status, body, _ = _call(url + "/api/v1/health/report", key=KEY)
     report = json.loads(body)
     assert status == 200 and report["status"] in ("ok", "warning", "error")
+
+
+@pytest.mark.parametrize(("report", "outcome", "level"), [
+    ({"ok": True}, "completed", "INFO"),
+    ({"ok": True, "truncated": True}, "partial", "WARNING"),
+    ({"ok": True, "coverage_complete": False}, "partial", "WARNING"),
+    ({"ok": False}, "unavailable", "WARNING"),
+])
+def test_http_library_doctor_logs_scan_outcome(served, monkeypatch, caplog, report, outcome, level):
+    """An explicit scan records its result, never the library data."""
+    from romarr import app
+
+    _service, url = served
+    payload = {**report, "root": "/example/private-library"}
+    monkeypatch.setattr(app, "scan_library_health", lambda *_args, **_kwargs: payload)
+    with caplog.at_level("INFO", logger="romarr.app"):
+        status, body, _headers = _call(url + "/api/v1/doctor/scan?max_files=3", key=KEY)
+    assert status == 200 and json.loads(body) == payload
+    records = [r for r in caplog.records if r.getMessage().startswith("Health Library Doctor scan ")]
+    assert len(records) == 1
+    record = records[0]
+    assert record.levelname == level
+    message = record.getMessage()
+    assert message.startswith(f"Health Library Doctor scan {outcome} (")
+    assert message.endswith(" ms)")
+    assert "/example/private-library" not in message and KEY not in message
+
+
+def test_http_library_doctor_logs_partial_on_directory_read_error(served, monkeypatch, caplog):
+    """An unreadable folder stays partial without leaking its path into the log."""
+    from romarr import library_doctor
+
+    svc, url = served
+    library = Path(svc.library).resolve()
+    (library / "visible.nes").write_bytes(b"example")
+    unreadable = library / "private-unreadable-folder"
+    unreadable.mkdir()
+    real_scandir = library_doctor._scoped_scandir
+
+    def scandir_with_error(base, path, identity):
+        """Raises a PermissionError when the path matches the unreadable marker, otherwise delegates to the real scandir function."""
+        if path == unreadable:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_scandir(base, path, identity)
+
+    monkeypatch.setattr(library_doctor, "_scoped_scandir", scandir_with_error)
+    with caplog.at_level("INFO", logger="romarr.app"):
+        status, body, _headers = _call(url + "/api/v1/doctor/scan", key=KEY)
+    report = json.loads(body)
+    assert status == 200 and report["ok"] is True
+    assert report["total_files"] == 1 and report["truncated"] is False
+    assert report["coverage_complete"] is False
+    records = [r for r in caplog.records if r.getMessage().startswith("Health Library Doctor scan ")]
+    assert len(records) == 1 and records[0].levelname == "WARNING"
+    message = records[0].getMessage()
+    assert message.startswith("Health Library Doctor scan partial (") and message.endswith(" ms)")
+    assert str(unreadable) not in message and KEY not in message
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_http_revision_upgrades_logs_scan_outcome(served, monkeypatch, caplog, fail):
+    """Log the scan outcome and time without changing its HTTP response."""
+    from romarr import app
+
+    _service, url = served
+    payload = {"scanned": 1, "upgradeable_count": 1, "tier_breakdown": {"beta": 1},
+               "opportunities": [{"file_name": "example-library-private.sfc"}]}
+
+    def scan(_games):
+        if fail:
+            raise RuntimeError("synthetic revision scan error")
+        return payload
+
+    monkeypatch.setattr(app, "scan_upgrade_candidates", scan)
+    with caplog.at_level("INFO", logger="romarr.app"):
+        status, body, _ = _call(url + "/api/v1/upgrades/revisions", key=KEY)
+    assert status == (500 if fail else 200)
+    # API errors are intentionally generic so downstream exception details (and
+    # possible credential-bearing URLs) never escape in the response.
+    assert json.loads(body) == ({"error": "internal server error"} if fail else payload)
+    prefix = "Health Revision Upgrades scan "
+    records = [record for record in caplog.records if record.getMessage().startswith(prefix)]
+    assert len(records) == 1
+    assert records[0].levelname == ("WARNING" if fail else "INFO")
+    outcome = "failed" if fail else "completed"
+    message = records[0].getMessage()
+    assert message.startswith(f"{prefix}{outcome} (") and message.endswith(" ms)")
+    assert message.removeprefix(f"{prefix}{outcome} (").removesuffix(" ms)").isdecimal()
 
 
 def test_http_fix_endpoint_statuses(served):
@@ -891,3 +979,51 @@ def test_a_lock_swapped_for_a_new_claim_before_the_rename_is_not_deleted(
     result = health.apply_fix(service, "release-update-lock", confirm=True)
     assert result["ok"] is False
     assert (lock / "run_id").read_text() == "brand-new-worker"
+
+
+@pytest.mark.parametrize("failure", ["stat", "cue"])
+def test_library_doctor_reports_partial_coverage_on_file_read_errors(tmp_path, monkeypatch, failure):
+    """A failed directory entry stat or descriptor read leaves scan coverage incomplete."""
+    from romarr import library_doctor
+
+    root = tmp_path / "library"
+    (root / "psx").mkdir(parents=True)
+    cue = root / "psx" / "Example Game.cue"
+    cue.write_text('FILE "Example Game.bin" BINARY\n')
+    (root / "psx" / "Example Game.bin").write_bytes(b"x" * 16)
+
+    if failure == "stat":
+        real_scandir = library_doctor._scoped_scandir
+
+        class UnreadableEntry:
+            """Simulates a file entry that raises a PermissionError when its stat method is called."""
+            name = "Example Game.bin"
+
+            def stat(self, *, follow_symlinks):
+                """Raises a PermissionError to simulate an unreadable file entry."""
+                _ = follow_symlinks
+                raise PermissionError(13, "Permission denied")
+
+        from contextlib import contextmanager
+
+        @contextmanager
+        def scandir(base, path, identity):
+            """Yields an UnreadableEntry for the specific game file and delegates other entries to the real scandir function."""
+            with real_scandir(base, path, identity) as entries:
+                yield (UnreadableEntry() if entry.name == "Example Game.bin" else entry
+                       for entry in entries)
+
+        monkeypatch.setattr(library_doctor, "_scoped_scandir", scandir)
+    else:
+        def unreadable_descriptor(*_args, **_kwargs):
+            """Raises a PermissionError to simulate an unreadable file descriptor."""
+            raise PermissionError(13, "Permission denied")
+
+        monkeypatch.setattr(library_doctor, "_read_inventory_descriptor", unreadable_descriptor)
+
+    partial = library_doctor.scan_library_health(root)
+    assert partial["coverage_complete"] is False
+    assert partial["total_files"] > 0
+    monkeypatch.undo()
+    clean = library_doctor.scan_library_health(root)
+    assert clean["coverage_complete"] is True

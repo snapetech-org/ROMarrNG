@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.17.0] - Unreleased
+
+### User-facing changes
+
+#### Added
+
+- **Libraries:** Imports Xbox 360 Games on Demand, XBLA and extracted XEX layouts, groups multi-disc games, shows folder-library covers, and recognizes more console folder layouts.
+- **Search and downloads:** Adds Gopeed, JDownloader and pyLoad clients, plugin-first download handling, alternative and localized title matching, and live queue progress across downloaders.
+- **Workflow:** Adds bulk wanted and queue actions, setup guidance, additional emulator targets, and seasonal themes.
+- **State and databases:** Adds MariaDB and PostgreSQL support with TLS options and stores state records in queryable tables.
+
+#### Fixed and hardened
+
+- **Compatibility:** RomM 5.5.2 is now the minimum supported version. The live contract checks content and soundtrack transfers as well as the library API.
+- **Security:** Requires verified OIDC tokens, validates plugin payloads, isolates OAuth callbacks, screens unsafe archive inputs, and tightens integration TLS and artifact downloads.
+- **Imports and updates:** Preserves queue and state records across retries, rejects wrong-platform downloads, and avoids applying updates that contain no changes.
+
+ROMarr contributors suggested or contributed the upstream changes in this release; ROMarrNG independently integrated and verified them. The source PRs, authors, and fork-specific dispositions are listed in [UPSTREAM_ATTRIBUTION.md](UPSTREAM_ATTRIBUTION.md).
+
 ## [0.16.2] - 2026-12-22
 
 ### User-facing changes

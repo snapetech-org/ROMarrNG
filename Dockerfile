@@ -12,10 +12,8 @@ RUN npm ci --prefix /opt/romarr/igir --omit=dev --ignore-scripts --engine-strict
 # Select the complete runtime lock. Discord remains optional and unavailable on armv7.
 ARG TARGETARCH
 ARG ROMARR_WITH_DISCORD=0
-COPY locks/alpine-runtime.txt locks/alpine-discord.txt locks/alpine-arm-build.txt locks/browser-build.txt /tmp/
+COPY locks/alpine-runtime.txt locks/alpine-discord.txt locks/alpine-arm-build.txt locks/browser-build.txt locks/oidc-runtime.txt locks/postgres-runtime.txt locks/mysql-runtime.txt /tmp/
 RUN set -eu; \
-    lock=/tmp/alpine-runtime.txt; \
-    set -- --only-binary=:all:; \
     if [ "$TARGETARCH" = "arm" ]; then \
       apk add --no-cache build-base cargo libffi-dev openssl-dev pkgconf; \
       python -m pip install --isolated --no-cache-dir --require-hashes \
@@ -23,27 +21,33 @@ RUN set -eu; \
       python -m pip install --isolated --no-cache-dir --require-hashes \
         --index-url https://pypi.org/simple --only-binary=:all: --no-binary=cffi \
         --no-build-isolation -r /tmp/alpine-arm-build.txt; \
-      set -- "$@" --no-binary=cffi,cryptography,pycryptodomex --no-build-isolation --ignore-installed; \
+      set -- --only-binary=:all: -r /tmp/alpine-runtime.txt -r /tmp/mysql-runtime.txt \
+        --no-binary=cffi,cryptography,pycryptodomex --no-build-isolation --ignore-installed; \
     elif [ "$ROMARR_WITH_DISCORD" = "1" ]; then \
-      lock=/tmp/alpine-discord.txt; \
+      set -- --only-binary=:all: -r /tmp/alpine-discord.txt -r /tmp/mysql-runtime.txt \
+        -r /tmp/oidc-runtime.txt -r /tmp/postgres-runtime.txt; \
+    else \
+      set -- --only-binary=:all: -r /tmp/alpine-runtime.txt -r /tmp/mysql-runtime.txt \
+        -r /tmp/oidc-runtime.txt -r /tmp/postgres-runtime.txt; \
     fi; \
     python -m pip install --isolated --no-cache-dir --index-url https://pypi.org/simple \
-      --prefix=/install --require-hashes "$@" -r "$lock"
+      --prefix=/install --require-hashes "$@"
 
 # Build the checksum-verified ROM Hub source using the pinned backend shared
 # with the browser image, without contacting an index or resolving dependencies.
 RUN python -m venv /tmp/rom-hub-build \
  && /tmp/rom-hub-build/bin/python -m pip install --isolated --no-cache-dir \
-      --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r /tmp/browser-build.txt
-ADD --checksum=sha256:3e783a5d43b946113b1e87a5494622cf44dd5c463df1f420b1635ef41b27a8fd https://codeload.github.com/BlizzHacker/rom-hub/tar.gz/985ddf50373dc42fcab578ee2792537f02333814 /tmp/rom-hub.tar.gz
+      --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r /tmp/rom-hub-build.txt
+ADD --checksum=sha256:b9729989e905826ae0ae3db6b0d38b6fc228d8ea806298757af42eb3875de3fb https://codeload.github.com/BlizzHacker/rom-hub/tar.gz/da5a1811bac2e477e87bdb026f311d3ff9cf834f /tmp/rom-hub.tar.gz
 RUN --network=none /tmp/rom-hub-build/bin/python -m pip wheel --isolated \
       --no-cache-dir --no-index --no-deps --no-build-isolation \
       --wheel-dir /tmp/rom-hub-wheel /tmp/rom-hub.tar.gz \
- && wheel=/tmp/rom-hub-wheel/rom_hub-0.1.0-py3-none-any.whl \
+ && wheel=/tmp/rom-hub-wheel/rom_hub-0.1.0rc1-py3-none-any.whl \
  && printf '%s --hash=sha256:%s\n' "$wheel" "$(sha256sum "$wheel" | cut -d ' ' -f 1)" > /tmp/rom-hub-local.txt \
  && python -m pip install --isolated --no-cache-dir --prefix=/install \
       --no-index --no-deps --only-binary=:all: --require-hashes -r /tmp/rom-hub-local.txt
 
+# NOSONAR - docker/entrypoint.sh drops root privileges at startup via su-exec to PUID:PGID
 FROM python:3.15.3-alpine3.24@sha256:8dd93c7c85ffa0a934cdbc771f47a0ed90866abb0a0a06ecc3a158764db1d9f1
 
 ARG TARGETARCH
@@ -67,8 +71,22 @@ ENV PATH="/usr/local/bin:${PATH}"
 # innoextract (zlib licence) reads Inno Setup installers as data for the
 # opt-in FitGirl/DODI repack unpacker (romarr/repack_unpack.py). It never
 # runs an installer.
-RUN apk upgrade --no-cache \
- && apk add --no-cache su-exec tzdata libarchive-tools libseccomp libffi libgcc git rclone fuse3 setpriv nodejs innoextract
+#
+# ROMARR_PACKAGE_REFRESH changes daily in CI. Without it the build cache keeps
+# this layer forever (its text never changes), so `apk upgrade` stops picking
+# up Alpine security fixes. The floors below fail the build rather than ship a
+# package with a known, fixed HIGH advisory (Trivy: busybox CVE-2026-38754,
+# CVE-2026-124747; sqlite-libs CVE-2026-119586).
+ARG ROMARR_PACKAGE_REFRESH=""
+RUN echo "package refresh: ${ROMARR_PACKAGE_REFRESH:-local}" \
+ && apk upgrade --no-cache \
+ && apk add --no-cache su-exec tzdata libarchive-tools libseccomp git rclone fuse3 setpriv nodejs innoextract \
+ && for floor in busybox=1.37.0-r35 busybox-binsh=1.37.0-r35 ssl_client=1.37.0-r35 sqlite-libs=3.54.1-r1; do \
+      pkg="${floor%%=*}"; min="${floor#*=}"; \
+      have="$(apk list --installed "$pkg" 2>/dev/null | sed -n "s/^$pkg-\([0-9][^ ]*\) .*/\1/p" | head -n 1)"; \
+      [ -z "$have" ] && continue; \
+      [ "$(apk version -t "$have" "$min")" != "<" ] || { echo "$pkg $have is below the security floor $min"; exit 1; }; \
+    done
 COPY --from=builder /opt/romarr/igir /opt/romarr/igir
 RUN ln -s /opt/romarr/igir/node_modules/.bin/igir /usr/local/bin/igir \
  && version="$(node -p 'require("/opt/romarr/igir/node_modules/igir/package.json").version')" \
@@ -97,8 +115,8 @@ RUN set -eu; \
       *) echo "no 7-Zip build for $TARGETARCH; split RAR sets will not import"; exit 0 ;; \
     esac; \
     f="7z2605-linux-$a.tar.xz"; \
-    apk add --no-cache --virtual .sevenzip-fetch xz; \
-    wget -q -O "/tmp/$f" "https://github.com/ip7z/7zip/releases/download/26.05/$f"; \
+    apk add --no-cache --virtual .sevenzip-fetch xz curl; \
+    curl --proto '=https' --proto-redir '=https' -fsSL -o "/tmp/$f" "https://github.com/ip7z/7zip/releases/download/26.05/$f"; \
     echo "$s  /tmp/$f" | sha256sum -c -; \
     mkdir /tmp/7z; \
     xz -dc "/tmp/$f" | tar -x -C /tmp/7z 7zzs License.txt; \
@@ -110,6 +128,11 @@ RUN set -eu; \
 
 COPY --from=builder /usr/local /usr/local
 COPY --from=builder /install /usr/local
+# Alpine arm/v7 has no compatible wheels and fails closed for asymmetric OIDC.
+RUN if [ "$TARGETARCH" != "arm" ]; then python -c 'from cryptography.hazmat.primitives.asymmetric import rsa, ec'; fi
+# Prove the database drivers load (psycopg must use its bundled binary libpq).
+RUN python -c 'import pymysql' \
+ && if [ "$TARGETARCH" != "arm" ]; then python -c 'import psycopg; assert psycopg.pq.__impl__ == "binary", psycopg.pq.__impl__'; fi
 
 # Remove base-image pip/ensurepip/setuptools/wheel from the runtime stage:
 # builder already installed every runtime wheel into /usr/local, and pip's

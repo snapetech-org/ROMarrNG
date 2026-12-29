@@ -8,6 +8,11 @@ which is what these tests pin down.
 
 import json
 import sqlite3
+import sys
+
+import pytest
+
+from scripts import connect_launchers
 
 from romarr.launchers import (BATTLENET_PRODUCTS, LocalGame, battlenet_games,
                               ea_games, epic_games, gog_galaxy_games,
@@ -176,6 +181,15 @@ def test_scan_all_degrades_per_launcher(tmp_path):
         "ea": [tmp_path / "no-ea"],
     })
     assert [g.name for g in games] == ["Chrono Trigger"]
+
+
+def test_connect_launchers_refuses_file_url_before_scanning(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["connect_launchers.py", "--url", "file:///etc/passwd"])
+    monkeypatch.setattr(connect_launchers, "scan_all",
+                        lambda: pytest.fail("invalid URL must be rejected before scanning"))
+    with pytest.raises(SystemExit) as error:
+        connect_launchers.main()
+    assert error.value.code == 2
 
 
 def test_scan_all_deduplicates_across_libraries(tmp_path):

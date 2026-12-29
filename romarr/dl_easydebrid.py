@@ -162,7 +162,7 @@ class EasyDebrid(DebridClient):
         if status in (401, 403):
             self._last_api_error = True
             self.detail = "EasyDebrid refused the API key"
-            log.warning("%s refused the API key (HTTP %s)", self.name, status)
+            log.warning("%s refused API authentication (HTTP %s)", self.name, status)
             return None
         try:
             response.raise_for_status()
@@ -316,6 +316,9 @@ class EasyDebrid(DebridClient):
         """Queue identity: one per selected file, since a collection is one hash."""
         key = self._selection_key(entry)
         return f"easydebrid:{ident}:{key}" if key else f"easydebrid:{ident}"
+
+    def _job_id_for_entry(self, entry) -> str:
+        return self._job_id(self._entry_id(entry), entry)
 
     def _failed_job_id(self, entry) -> str:
         return self._job_id(self._entry_id(entry), entry)

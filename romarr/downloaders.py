@@ -28,18 +28,23 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
+import math
 import os
 import re
+import shutil
+import socket
 import secrets
 import tempfile
 import threading
 import time
 import uuid
+import zlib
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import unquote, urljoin, urlparse, urlsplit
@@ -56,14 +61,19 @@ from defusedxml.xmlrpc import (
     monkey_patch as _harden_xmlrpc,
     xmlrpc_client as _safe_xmlrpc_client,
 )
+from requests.adapters import HTTPAdapter
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 
 from .mdm import (
+    LedgerUnreadable,
     MdmDirectClient,
     MdmDirectConfig,
     MdmTorrentClient,
     MdmTorrentConfig,
+    read_ledger,
 )
-from .nntp import BuiltinNzbClient, BuiltinNzbConfig
+from .nntp import BuiltinNzbClient, BuiltinNzbConfig, _origin_key
 
 log = logging.getLogger(__name__)
 
@@ -93,15 +103,347 @@ def _bounded_timeout(base: float, deadline: float | None) -> float | None:
     return max(0.01, min(base_val, remaining))
 
 
+def _finite(value) -> float | None:
+    """`value` as a number, or None when it is not a finite one."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _usenet_job(name: str, state: str, percent: float, *, speed: float = 0,
+                eta: float | None = None, detail: str = "") -> dict:
+    """One Usenet job as the queue page reads it, with its name."""
+    return {"name": name, "progress": round(max(0.0, min(100.0, percent)), 1),
+            "eta": int(eta) if eta and 0 < eta < 8640000 else None,
+            "speed": max(0, int(speed)), "dl_state": state,
+            "dl_detail": _without_url_secrets(detail)[:300]}
+
+
+class _UsenetJobs:
+    """Queue progress and the stall check, for a client that lists its jobs.
+
+    `_jobs` returns every job by id as `_usenet_job` makes it, and raises when
+    the client does not answer.
+    """
+
+    def _jobs(self, deadline: float) -> dict[str, dict]:
+        raise NotImplementedError
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read progress of our jobs within the queue's shared deadline."""
+        if not self.configured:
+            return {}
+        try:
+            jobs = self._jobs(time.monotonic() + 2 if deadline is None else deadline)
+        except RuntimeError:
+            return {}
+        return {job_id: {key: value for key, value in job.items() if key != "name"}
+                for job_id, job in jobs.items()}
+
+    def monitor_jobs(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read job progress with display names for the dashboard monitor.
+
+        Unlike `progress()`, leaves `RuntimeError` uncaught so the monitor marks
+        unreachable clients offline instead of reporting them healthy and idle.
+        """
+        if not self.configured:
+            return {}
+        return self._jobs(time.monotonic() + 2 if deadline is None else deadline)
+
+    def active_downloads(self) -> list[dict]:
+        """Every job as the stall check reads it; raises when there is no answer.
+
+        A Usenet job has no seeds to wait for: it runs, waits its turn or
+        fails, and the client says which. So a job that has not failed is
+        alive, whatever its speed.
+        """
+        jobs = self._jobs(time.monotonic() + self._config.timeout)
+        return [{"id": job_id, "name": job["name"], "state": job["dl_state"],
+                 "progress": 0.0 if job["dl_state"] == "error" else job["progress"] / 100,
+                 "worker_active": job["dl_state"] != "error"}
+                for job_id, job in jobs.items()]
+
+
 @dataclass(frozen=True)
 class SabConfig:
     base_url: str
     api_key: str = ""
     category: str = "romarr"
     timeout: int = 30
+    remove_completed: bool = False
 
 
 _MAX_NZB_UPLOAD_BYTES = 32 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class GrabRefusal:
+    """Why an indexer would not hand over a release's NZB.
+
+    The same split Sonarr and Radarr make in UsenetClientBase: a 404 or 410
+    means this release is no longer available, and any other HTTP error means
+    the indexer refused (a rate limit, a grab quota, an outage, a rejected
+    key), which says nothing about the release.
+    """
+
+    detail: str
+    unavailable: bool = False
+    #: Seconds the indexer asked for in Retry-After, or None when it said nothing usable.
+    retry_after: float | None = None
+
+
+class NzbDownloadRefused(Exception):
+    """The indexer answered the NZB download with an HTTP error status."""
+
+    def __init__(self, refusal: GrabRefusal):
+        """Carry the refusal; never the URL, which holds the indexer's API key."""
+        self.refusal = refusal
+        super().__init__(refusal.detail)
+
+
+def retry_after_seconds(response) -> float | None:
+    """Seconds from a Retry-After header in either legal form, bounded to a day.
+
+    Separate from `_retry_after`, which caps at minutes because its caller
+    sleeps on it; this value only times an indexer backoff.
+    """
+    header = str((getattr(response, "headers", {}) or {}).get("Retry-After", "") or "")
+    if not header or len(header) > 128:
+        return None
+    try:
+        if re.fullmatch(r"[0-9]+", header):
+            delay = int(header)
+        else:
+            when = parsedate_to_datetime(header)
+            if when.tzinfo is None:  # HTTP dates are GMT
+                when = when.replace(tzinfo=UTC)
+            delay = when.timestamp() - time.time()
+    except (ValueError, TypeError, OverflowError, AttributeError):
+        return None
+    if not math.isfinite(delay) or delay <= 0:
+        return None
+    return min(float(delay), 86400.0)
+
+
+def _refusal_for(response) -> GrabRefusal | None:
+    """Classify an HTTP error answer to an NZB download, None if it is not one."""
+    status = getattr(response, "status_code", None)
+    if not isinstance(status, int) or status < 400:
+        return None
+    if status in (404, 410):
+        return GrabRefusal(f"the NZB is no longer available on the indexer (HTTP {status})",
+                           unavailable=True)
+    reason = "grab limit reached" if status == 429 else "the indexer refused the NZB download"
+    return GrabRefusal(f"{reason} (HTTP {status})", retry_after=retry_after_seconds(response))
+
+
+#: Newznab error codes meaning the item itself is gone; every other code is
+#: the indexer refusing (credentials, account, request or download limits).
+_NEWZNAB_ITEM_GONE = frozenset({300})
+_NEWZNAB_ERROR = re.compile(rb"<error\b[^>]*\bcode\s*=\s*[\"']?(\d{1,4})", re.IGNORECASE)
+
+
+def _newznab_refusal(data: bytes, retry_after: float | None = None) -> GrabRefusal | None:
+    """A Newznab ``<error code="..."/>`` answered with HTTP 200 in place of an NZB.
+
+    Some indexers report a used up grab limit this way (code 501, or 500 for
+    the API limit) rather than with an HTTP status. Sonarr and Radarr reject
+    it as an invalid NZB instead of passing the URL on. ``retry_after`` is the
+    response's Retry-After, kept for a refusal as it is for an HTTP error.
+    """
+    match = _NEWZNAB_ERROR.search(data[:4096])
+    if match is None:
+        return None
+    code = int(match.group(1))
+    if code in _NEWZNAB_ITEM_GONE:
+        return GrabRefusal(f"the NZB is no longer available on the indexer (newznab error {code})",
+                           unavailable=True)
+    reason = "grab limit reached" if code in (500, 501) else "the indexer refused the NZB download"
+    return GrabRefusal(f"{reason} (newznab error {code})", retry_after=retry_after)
+
+
+#: Members one gzipped NZB may hold; concatenated files have a handful.
+_MAX_GZIP_MEMBERS = 1000
+#: Input handed to the decompressor at a time, so that the bytes left over at
+#: the end of a member (copied by zlib) never exceed it.
+_GZIP_CHUNK = 64 * 1024
+_NON_ZERO = re.compile(rb"[^\0]")
+
+
+def _gunzip_bounded(data: bytes, limit: int) -> bytes:
+    """Every member of a gzip stream, at most ``limit`` bytes in all; b"" if it is corrupt.
+
+    A gzip file can hold several members one after another (concatenated
+    .gz files); a decompressor stops at the end of the first, so each next
+    member gets its own, under the one limit. More than `_MAX_GZIP_MEMBERS`
+    counts as corrupt: empty members add no output, so the size limit alone
+    would not bound the work.
+    """
+    out = bytearray()
+    view = memoryview(data)
+    pos = 0
+    for _ in range(_MAX_GZIP_MEMBERS):
+        # Zero padding after the last member is not another member.
+        start = _NON_ZERO.search(data, pos)
+        if start is None:
+            return bytes(out)
+        pos = start.start()
+        unpacker = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        while not unpacker.eof:
+            if pos >= len(data):
+                return b""                    # a member cut short
+            chunk = view[pos:pos + _GZIP_CHUNK]
+            try:
+                out += unpacker.decompress(chunk, limit - len(out))
+            except zlib.error:
+                return b""
+            if len(out) >= limit:
+                return bytes(out)             # at the limit: over it
+            pos += len(chunk) - len(unpacker.unused_data)
+    return bytes(out) if _NON_ZERO.search(data, pos) is None else b""
+
+
+#: Redirects followed for one NZB when each is checked (`redirect_allowed`).
+_MAX_NZB_REDIRECTS = 5
+
+
+_NAT64_PREFIX = ipaddress.IPv6Network("64:ff9b::/96")
+
+
+def _is_public_ip(raw: str) -> bool:
+    """True only when ``raw`` is a globally-routable IP (rejecting NAT64/mapped private IPv4)."""
+    addr = ipaddress.ip_address(raw)
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            return addr.ipv4_mapped.is_global
+        if addr in _NAT64_PREFIX:
+            embedded = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+            return embedded.is_global
+    return addr.is_global
+
+
+def _resolve_public_addresses(url: str) -> list | None:
+    """Resolve ``url`` once and return stream addresses only if every IP is global."""
+    try:
+        parts = urlsplit(str(url or ""))
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            return None
+        host = parts.hostname
+        port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+        try:
+            addr = ipaddress.ip_address(host)
+            if not _is_public_ip(host):
+                return None
+            family = socket.AF_INET6 if addr.version == 6 else socket.AF_INET
+            sockaddr = (str(addr), port, 0, 0) if addr.version == 6 else (str(addr), port)
+            return [(family, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", sockaddr)]
+        except ValueError:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            if not infos:
+                return None
+            if not all(_is_public_ip(info[4][0]) for info in infos):
+                return None
+            return list(infos)
+    except (ValueError, OSError):
+        return None
+
+
+def _make_pinned_adapter(pinned_addresses: list) -> HTTPAdapter:
+    """HTTPAdapter whose connections dial only ``pinned_addresses`` (no re-lookup)."""
+    def _dial_pinned(conn):
+        last = None
+        for family, kind, protocol, _, address in pinned_addresses:
+            sock = None
+            try:
+                sock = socket.socket(family, kind, protocol)
+                sock.settimeout(conn.timeout)
+                sock.connect(address)
+                return sock
+            except OSError as exc:
+                last = exc
+                if sock is not None:
+                    sock.close()
+        raise OSError("Pinned redirect target connection failed") from last
+
+    class _PinnedHTTPConnection(HTTPConnection):
+        def _new_conn(self):
+            return _dial_pinned(self)
+
+    class _PinnedHTTPSConnection(HTTPSConnection):
+        def _new_conn(self):
+            return _dial_pinned(self)
+
+    class _PinnedHTTPPool(HTTPConnectionPool):
+        ConnectionCls = _PinnedHTTPConnection
+
+    class _PinnedHTTPSPool(HTTPSConnectionPool):
+        ConnectionCls = _PinnedHTTPSConnection
+
+    class _PinnedAdapter(HTTPAdapter):
+        def init_poolmanager(self, *args, **kwargs):
+            super().init_poolmanager(*args, **kwargs)
+            self.poolmanager.pool_classes_by_scheme = dict(
+                self.poolmanager.pool_classes_by_scheme
+            )
+            self.poolmanager.pool_classes_by_scheme["http"] = _PinnedHTTPPool
+            self.poolmanager.pool_classes_by_scheme["https"] = _PinnedHTTPSPool
+
+    return _PinnedAdapter()
+
+
+def _get_checking_redirects(get_fn, url: str, *, timeout: float, allowed,
+                            use_pinned_session: bool = False):
+    """GET ``url``, following a redirect only where ``allowed(target)`` says so.
+
+    ``allowed(target)`` may return ``False`` (block), ``True`` (allow via caller
+    session), or a non-empty list of validated ``getaddrinfo`` tuples to pin the
+    next hop's TCP connection against DNS rebinding.
+
+    Returns the final response, or None when a redirect goes somewhere not
+    allowed (or there are too many): the caller then hands over the URL.
+    """
+    current = url
+    pinned_addrs: list | None = None
+    for _ in range(_MAX_NZB_REDIRECTS + 1):
+        if pinned_addrs and use_pinned_session:
+            pinned_session = requests.Session()
+            pinned_session.trust_env = False
+            ca_bundle = os.environ.get("REQUESTS_CA_BUNDLE") or os.environ.get("CURL_CA_BUNDLE")
+            if ca_bundle:
+                pinned_session.verify = ca_bundle
+            adapter = _make_pinned_adapter(pinned_addrs)
+            pinned_session.mount("http://", adapter)
+            pinned_session.mount("https://", adapter)
+            try:
+                response = pinned_session.get(
+                    current, timeout=timeout, stream=True, allow_redirects=False
+                )
+            except Exception:
+                pinned_session.close()
+                raise
+            # Keep pinned_session alive until caller closes response on return;
+            # on redirect we close it below.
+            active_pinned = pinned_session
+        else:
+            active_pinned = None
+            response = get_fn(current, timeout=timeout, stream=True, allow_redirects=False)
+        status = int(getattr(response, "status_code", 200) or 200)
+        location = str((getattr(response, "headers", None) or {}).get("Location") or "").strip()
+        if status not in (301, 302, 303, 307, 308) or not location:
+            return response
+        with suppress(Exception):
+            response.close()
+        if active_pinned is not None:
+            with suppress(Exception):
+                active_pinned.close()
+        current = urljoin(current, location)
+        decision = allowed(current)
+        if not decision:
+            return None
+        pinned_addrs = decision if isinstance(decision, list) else None
+    return None
 
 
 def _fetch_nzb_for_upload(
@@ -111,6 +453,7 @@ def _fetch_nzb_for_upload(
     timeout: float,
     client_name: str,
     max_bytes: int = _MAX_NZB_UPLOAD_BYTES,
+    redirect_allowed=None,
 ) -> bytes | None:
     """Fetch an NZB over HTTP(S) so the download client receives bytes instead of a URL.
 
@@ -119,14 +462,36 @@ def _fetch_nzb_for_upload(
     redirects to). Fetching the NZB in ROMarr and uploading it directly means
     only ROMarr needs access to Prowlarr and the indexer (#391). The URL
     carries the indexer API key, so it is never logged.
+
+    ``redirect_allowed``, when given, is asked about every redirect before it
+    is followed; one it refuses hands the client the URL.
+
+    Returns None when the client should be handed the URL instead. Raises
+    NzbDownloadRefused when the indexer answered with an HTTP error or a
+    Newznab error document: the client would get the same answer, so handing
+    it the URL would only send it back to the indexer.
     """
-    if urlsplit(str(url or "")).scheme.lower() not in ("http", "https"):
+    try:
+        scheme = urlsplit(str(url or "")).scheme.lower()
+    except ValueError:            # malformed, such as an unclosed IPv6 bracket
+        return None
+    if scheme not in ("http", "https"):
         return None
     get_fn = getattr(session, "get", None)
     if not callable(get_fn):
         return None
     try:
-        response = get_fn(url, timeout=timeout, stream=True)
+        if redirect_allowed is None:
+            response = get_fn(url, timeout=timeout, stream=True)
+        else:
+            response = _get_checking_redirects(
+                get_fn, url, timeout=timeout, allowed=redirect_allowed,
+                use_pinned_session=isinstance(session, requests.Session),
+            )
+            if response is None:
+                log.warning("%s: the nzb link redirects outside the configured indexers; "
+                            "handing over the url", client_name)
+                return None
         response.raise_for_status()
         chunks: list[bytes] = []
         total = 0
@@ -144,17 +509,43 @@ def _fetch_nzb_for_upload(
                 log.warning("%s: nzb exceeds the size limit; handing over the url", client_name)
                 return None
             chunks.append(chunk)
+    except requests.HTTPError as err:
+        response = getattr(err, "response", None)
+        refusal = _refusal_for(response)
+        if refusal is not None:
+            with suppress(Exception):
+                response.close()
+            log.warning("%s: %s", client_name, refusal.detail)
+            raise NzbDownloadRefused(refusal) from None
+        log.warning("could not fetch the nzb for %s: %s", client_name, err.__class__.__name__)
+        return None
     except (requests.RequestException, ValueError) as err:
         log.warning("could not fetch the nzb for %s: %s", client_name, err.__class__.__name__)
         return None
     data = b"".join(chunks)
+    if data[:2] == b"\x1f\x8b":
+        # A gzipped NZB (.nzb.gz), unpacked within the same size limit.
+        unpacked = _gunzip_bounded(data, max_bytes + 1)
+        if len(unpacked) > max_bytes:
+            log.warning("%s: nzb exceeds the size limit; handing over the url", client_name)
+            return None
+        if not unpacked:
+            # Corrupt: its raw bytes are not read as an NZB, whatever they hold.
+            log.warning("%s: fetched gzip is corrupt; handing over the url", client_name)
+            return None
+        # An NZB, or a Newznab error document the check below reads.
+        data = unpacked
     if b"<nzb" not in data[:4096].lower():
+        refusal = _newznab_refusal(data, retry_after_seconds(response))
+        if refusal is not None:
+            log.warning("%s: %s", client_name, refusal.detail)
+            raise NzbDownloadRefused(refusal)
         log.warning("%s: fetched document is not an nzb; handing over the url", client_name)
         return None
     return data
 
 
-class SABnzbd:
+class SABnzbd(_UsenetJobs):
     """SABnzbd, via its api endpoint."""
 
     protocol = "usenet"
@@ -175,6 +566,16 @@ class SABnzbd:
     @property
     def last_job_id(self) -> str:
         return getattr(self._added, "job_id", "")
+
+    #: The GrabRefusal from the last `add` on this thread, or None.
+    @property
+    def last_refusal(self) -> GrabRefusal | None:
+        return getattr(self._added, "refusal", None)
+
+    #: Whether the last `add` on this thread fetched the NZB itself (not addurl).
+    @property
+    def last_fetched_nzb(self) -> bool:
+        return getattr(self._added, "fetched", False)
 
     @property
     def configured(self) -> bool:
@@ -208,17 +609,28 @@ class SABnzbd:
     MAX_NZB_BYTES = _MAX_NZB_UPLOAD_BYTES
 
     def add(self, url: str, *, name: str = "") -> bool:
-        """Fetch the NZB and upload it via mode=addfile, falling back to mode=addurl (#391)."""
+        """Fetch the NZB and upload it via mode=addfile, falling back to mode=addurl (#391).
+
+        An NZB the indexer refused is never handed to SABnzbd as a URL: the
+        add fails and `last_refusal` says why.
+        """
         self._added.job_id = ""
+        self._added.refusal = None
+        self._added.fetched = False
         if not self.configured:
             return False
-        data = _fetch_nzb_for_upload(
-            self._session,
-            url,
-            timeout=self._config.timeout,
-            client_name="sabnzbd",
-            max_bytes=self.MAX_NZB_BYTES,
-        )
+        try:
+            data = _fetch_nzb_for_upload(
+                self._session,
+                url,
+                timeout=self._config.timeout,
+                client_name="sabnzbd",
+                max_bytes=self.MAX_NZB_BYTES,
+            )
+        except NzbDownloadRefused as refused:
+            self._added.refusal = refused.refusal
+            return False
+        self._added.fetched = data is not None
         if data is not None:
             return self.add_nzb(data, name=name)
         params = {"name": url, "cat": self._config.category}
@@ -284,6 +696,84 @@ class SABnzbd:
             for s in slots
             if str(s.get("status", "")).lower() == "completed"
         ]
+
+    @property
+    def remove_completed(self) -> bool:
+        """Whether an imported job and its files are to be removed."""
+        return self._config.remove_completed
+
+    def forget_completed(self, job_id: str) -> bool:
+        """Take one finished job out of the history.
+
+        It goes to SABnzbd's archive, as Sonarr and Radarr do it, so SABnzbd
+        can still recognise a duplicate. The files are not touched: SABnzbd
+        never deletes those of a completed job, even with `del_files`.
+        """
+        # These words are commands here and a comma makes a list. An id is
+        # "SABnzbd_nzo_..." or, from SABnzbd 5, a UUID.
+        job_id = str(job_id or "")
+        if job_id.lower() in ("all", "failed", "completed") or not re.fullmatch(r"[\w-]+", job_id):
+            return False
+        out = self._call("history", name="delete", value=job_id, archive=1)
+        return bool(out and out.get("status"))
+
+    #: SABnzbd's queue states in the words the queue page knows.
+    _QUEUE_STATES = {"downloading": "downloading", "fetching": "downloading",
+                     "queued": "queuedDL", "propagating": "queuedDL", "grabbing": "queuedDL",
+                     "checking": "checkingDL", "paused": "pausedDL"}
+    #: And its history states. Any other one there is a step of unpacking.
+    _HISTORY_STATES = {"queued": "queuedPP", "completed": "downloaded", "failed": "error"}
+
+    @staticmethod
+    def _seconds_left(text) -> int | None:
+        """SABnzbd's "H:MM:SS" or "D:HH:MM:SS" in seconds."""
+        parts = str(text or "").split(":")
+        if not 3 <= len(parts) <= 4 or not all(part.isdecimal() for part in parts):
+            return None
+        days, hours, minutes, seconds = ([0] * (4 - len(parts))) + [int(part) for part in parts]
+        return ((days * 24 + hours) * 60 + minutes) * 60 + seconds
+
+    def _jobs(self, deadline: float) -> dict[str, dict]:
+        """Every job in our category, waiting, running, unpacking or finished.
+
+        SABnzbd moves a job from its queue to its history when the download
+        ends, before it repairs and unpacks it. The queue is read first, so a
+        job that moves between the two reads is still found.
+        """
+        def read(mode: str, **params) -> dict:
+            out = self._call(mode, _timeout=deadline - time.monotonic(),
+                             category=self._config.category, **params)
+            body = (out or {}).get(mode)
+            if not isinstance(body, dict):
+                raise RuntimeError(f"SABnzbd did not give its {mode}")
+            return body
+
+        queue, history = read("queue"), read("history", limit=100)
+        jobs = {}
+        speed = _finite(queue.get("kbpersec")) or 0
+        for slot in queue.get("slots") or []:
+            size = _finite(slot.get("mb")) if isinstance(slot, dict) else None
+            left = _finite(slot.get("mbleft")) if size is not None else None
+            if left is None or not slot.get("nzo_id"):
+                continue
+            state = self._QUEUE_STATES.get(str(slot.get("status") or "").lower(), "unknown")
+            if state == "queuedDL" and queue.get("paused") is True:
+                state = "pausedDL"
+            running = state == "downloading"
+            jobs[str(slot["nzo_id"])] = _usenet_job(
+                str(slot.get("filename") or ""), state, 100 * (size - left) / size if size > 0 else 0,
+                speed=speed * 1024 if running else 0,
+                eta=self._seconds_left(slot.get("timeleft")) if running else None)
+            if running:
+                speed = 0   # One speed for all of SABnzbd, so it is given once.
+        for slot in history.get("slots") or []:
+            if not isinstance(slot, dict) or not slot.get("nzo_id"):
+                continue
+            state = self._HISTORY_STATES.get(str(slot.get("status") or "").lower(), "unpacking")
+            detail = {"unpacking": "action_line", "error": "fail_message"}.get(state, "")
+            jobs[str(slot["nzo_id"])] = _usenet_job(
+                str(slot.get("name") or ""), state, 100, detail=str(slot.get(detail) or ""))
+        return jobs
 
     #: Every missing-articles failure SABnzbd has written since at least 2.3
     #: ("Aborted, cannot be completed", "Download failed - Not on your
@@ -383,7 +873,7 @@ class NzbgetConfig:
     timeout: int = 30
 
 
-class NZBGet:
+class NZBGet(_UsenetJobs):
     """NZBGet, via its JSON-RPC endpoint."""
 
     protocol = "usenet"
@@ -395,6 +885,60 @@ class NZBGet:
     def __init__(self, config: NzbgetConfig, session: requests.Session | None = None):
         self._config = config
         self._session = session or requests.Session()
+        self._added = threading.local()
+        #: The configured Prowlarr and indexer URLs ROMarr may fetch NZBs from,
+        #: set by ROMarr as for the built-in NNTP client.
+        self.allowed_origins_provider = None
+
+    def _fetches(self, url: str) -> bool:
+        """Whether ROMarr fetches this NZB itself rather than handing NZBGet the URL.
+
+        Only from a configured Prowlarr or indexer origin: a link a search
+        result or a paste supplies is not requested from ROMarr's network, and
+        NZBGet fetches it from its own, as it always has.
+        """
+        target = _origin_key(url)
+        provider = self.allowed_origins_provider
+        if target is None or not callable(provider):
+            return False
+        try:
+            origins = list(provider() or ())
+        except Exception:  # noqa: BLE001 - no list means no fetch
+            return False
+        return any(_origin_key(str(origin)) == target for origin in origins)
+
+    def _resolve_redirect(self, url: str) -> bool | list:
+        """Allow redirects from a trusted Prowlarr/indexer URL to configured or public hosts.
+
+        Prowlarr's /download endpoint redirects to the upstream Usenet indexer
+        (for example api.nzbgeek.info). Rejecting that redirect forced NZBGet
+        to receive Prowlarr's unreachable LAN URL (#769). Private, loopback, and
+        link-local targets outside configured origins remain blocked for SSRF safety,
+        and public targets return their validated addresses so the connection is
+        pinned against DNS rebinding.
+        """
+        if self._fetches(url):
+            return True
+        addrs = _resolve_public_addresses(url)
+        return addrs if addrs else False
+
+    def _redirect_allowed(self, url: str) -> bool:
+        return bool(self._resolve_redirect(url))
+
+    #: The NZBID returned by the last successful `add` on this thread, or "".
+    @property
+    def last_job_id(self) -> str:
+        return getattr(self._added, "job_id", "")
+
+    #: The GrabRefusal from the last `add` on this thread, or None.
+    @property
+    def last_refusal(self) -> GrabRefusal | None:
+        return getattr(self._added, "refusal", None)
+
+    #: Whether the last `add` on this thread fetched the NZB itself (not by URL).
+    @property
+    def last_fetched_nzb(self) -> bool:
+        return getattr(self._added, "fetched", False)
 
     @property
     def configured(self) -> bool:
@@ -424,7 +968,32 @@ class NZBGet:
         return bool(self.configured and self._rpc("version"))
 
     def add(self, url: str, *, name: str = "") -> bool:
-        """Queue an NZB by URL; NZBGet fetches it."""
+        """Fetch the NZB and upload it, falling back to the URL, as SABnzbd does (#391).
+
+        Sonarr fetches the NZB itself for every usenet client, so the indexer's
+        answer is seen: an NZB the indexer refused is never handed to NZBGet
+        as a URL (it would only take the same answer back to the indexer), and
+        `last_refusal` says why. When ROMarr cannot reach the URL, or gets a
+        page that is not an NZB, NZBGet is handed the URL as before. So is a
+        link outside the configured Prowlarr and indexer origins (`_fetches`).
+        """
+        self._added.job_id = ""
+        self._added.refusal = None
+        self._added.fetched = False
+        if not self.configured:
+            return False
+        if not self._fetches(url):
+            return self._append(url, name)
+        try:
+            data = _fetch_nzb_for_upload(self._session, url, timeout=self._config.timeout,
+                                         client_name="nzbget",
+                                         redirect_allowed=self._resolve_redirect)
+        except NzbDownloadRefused as refused:
+            self._added.refusal = refused.refusal
+            return False
+        self._added.fetched = data is not None
+        if data is not None:
+            return self.add_nzb(data, name=name)
         return self._append(url, name)
 
     def add_nzb(self, data: bytes, *, name: str = "") -> bool:
@@ -448,11 +1017,73 @@ class NZBGet:
             filename, content, self._config.category, 0,
             False, False, "", 0, "SCORE", [],
         ])
-        # A new-enough NZBGet returns the new id; anything falsy is a refusal.
-        if not result:
+        # A new-enough NZBGet returns a positive integer NZBID; 0, negative,
+        # or falsy values are refusals (legacy servers may return True).
+        is_int = isinstance(result, int) and not isinstance(result, bool)
+        if not result or (is_int and result <= 0):
             log.warning("nzbget rejected the nzb")
             return False
+        self._added.job_id = str(result) if is_int else ""
         return True
+
+    #: NZBGet's group states in the words the queue page knows. Every other
+    #: one is a step of checking and unpacking.
+    _GROUP_STATES = {"QUEUED": "queuedDL", "FETCHING": "queuedDL", "PAUSED": "pausedDL",
+                     "DOWNLOADING": "downloading", "PP_QUEUED": "queuedPP"}
+
+    @staticmethod
+    def _whole(row: dict, field: str) -> int:
+        """A 64-bit value NZBGet splits in two 32-bit halves."""
+        high, low = (int(_finite(row.get(field + half)) or 0) for half in ("Hi", "Lo"))
+        return ((high & 0xFFFFFFFF) << 32) | (low & 0xFFFFFFFF)
+
+    def _jobs(self, deadline: float) -> dict[str, dict]:
+        """Every job, waiting, running, unpacking or finished.
+
+        The history is read last, so a job that finishes between the reads is
+        still found.
+        """
+        def read(method: str, params: list, kind: type):
+            out = self._rpc(method, params, _timeout=deadline - time.monotonic())
+            if not isinstance(out, kind):
+                raise RuntimeError(f"NZBGet did not answer {method}")
+            return out
+
+        status = read("status", [], dict)
+        groups = [row for row in read("listgroups", [0], list) if isinstance(row, dict) and row.get("NZBID")]
+        history = read("history", [False], list)
+        # The 64-bit rate is new in 24.2; older versions give only the other.
+        rate = self._whole(status, "DownloadRate") or _finite(status.get("DownloadRate")) or 0
+        connections = sum(int(_finite(row.get("ActiveDownloads")) or 0) for row in groups)
+        jobs = {}
+        for row in groups:
+            state = self._GROUP_STATES.get(str(row.get("Status") or "").upper(), "unpacking")
+            if state == "queuedDL" and status.get("DownloadPaused") is True:
+                state = "pausedDL"
+            size, left = self._whole(row, "FileSize"), self._whole(row, "RemainingSize")
+            # Files paused inside a job, such as spare par2 files, are not going
+            # to be downloaded. When all that is left is paused, the job is.
+            paused = self._whole(row, "PausedSize")
+            if paused < left:
+                size, left = size - paused, left - paused
+            percent = 100 * (size - left) / size if size > 0 else 0
+            speed = 0
+            if state == "downloading" and connections:
+                speed = rate * int(_finite(row.get("ActiveDownloads")) or 0) / connections
+            elif state in ("queuedPP", "unpacking"):
+                percent = 100
+            jobs[str(row["NZBID"])] = _usenet_job(
+                str(row.get("NZBName") or ""), state, percent, speed=speed,
+                eta=left / speed if speed else None,
+                detail=str(row.get("PostInfoText") or "") if state == "unpacking" else "")
+        for row in history:
+            if isinstance(row, dict) and row.get("NZBID"):
+                result = str(row.get("Status") or "")
+                good = result.upper().startswith("SUCCESS")
+                jobs[str(row["NZBID"])] = _usenet_job(
+                    str(row.get("NZBName") or ""), "downloaded" if good else "error", 100,
+                    detail="" if good else result)
+        return jobs
 
     def completed(self, timeout: float | None = None) -> list[dict]:
         """Finished NZBGet items, shaped like qBittorrent's."""
@@ -465,7 +1096,9 @@ class NZBGet:
                 continue
             if str(row.get("Status", "")).upper().startswith("SUCCESS"):
                 path = row.get("DestDir") or ""
+                nzb_id = row.get("NZBID")
                 out.append({
+                    "id": str(nzb_id) if nzb_id not in (None, "") else "",
                     "name": row.get("NZBName", ""),
                     "content_path": path,
                     "save_path": path,
@@ -523,6 +1156,22 @@ class NZBVortex:
         self._config = config
         self._session = session or requests.Session()
         self._sid = ""
+        self._added = threading.local()
+
+    #: The id returned by the last `add` on this thread, or "".
+    @property
+    def last_job_id(self) -> str:
+        return getattr(self._added, "job_id", "")
+
+    #: The GrabRefusal from the last `add` on this thread, or None.
+    @property
+    def last_refusal(self) -> GrabRefusal | None:
+        return getattr(self._added, "refusal", None)
+
+    #: Whether the last `add` on this thread fetched the NZB (always, when it got one).
+    @property
+    def last_fetched_nzb(self) -> bool:
+        return getattr(self._added, "fetched", False)
 
     @property
     def configured(self) -> bool:
@@ -617,22 +1266,27 @@ class NZBVortex:
     def add(self, url: str, *, name: str = "") -> bool:
         """Fetch the NZB and upload it. NZBVortex takes no URLs.
 
-        Every other usenet client here is handed the link and fetches it
-        itself; this one only accepts an upload, so ROMarr is the thing that
-        does the GET. That is the same server-side fetch the module header
-        describes, one hop further along.
+        The fetch is the one SABnzbd and NZBGet use (#391): an HTTP error or a
+        Newznab error document from the indexer fails the add with
+        `last_refusal`, so the grab backs the indexer off and tells a gone NZB
+        from a refusal. Anything else that is not an NZB fails the add too:
+        there is no URL to fall back to.
         """
+        self._added.refusal = None
+        self._added.fetched = False
+        self._added.job_id = ""
         if not self.configured:
             return False
         try:
-            response = self._session.get(url, timeout=self._config.timeout)
-            response.raise_for_status()
-            payload = response.content
-        except requests.RequestException as err:
-            # Never the URL: Prowlarr's key is in it.
-            log.warning("could not fetch the nzb for nzbvortex: %s",
-                        err.__class__.__name__)
+            payload = _fetch_nzb_for_upload(self._session, url, timeout=self._config.timeout,
+                                            client_name="nzbvortex")
+        except NzbDownloadRefused as refused:
+            self._added.refusal = refused.refusal
             return False
+        if payload is None:
+            log.warning("nzbvortex: no nzb to upload")
+            return False
+        self._added.fetched = True
         filename = f"{name or 'romarr'}.nzb"
         params = {"priority": 0}
         if self._config.category:
@@ -642,6 +1296,7 @@ class NZBVortex:
         if not body or not body.get("add_uuid"):
             log.warning("nzbvortex rejected the nzb")
             return False
+        self._added.job_id = str(body.get("id") or body.get("add_uuid") or "").strip()
         return True
 
     def completed(self, timeout: float | None = None) -> list[dict]:
@@ -666,6 +1321,53 @@ class NZBVortex:
                 "save_path": path,
                 "state": "done",
             })
+        return out
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read active NZBVortex job progress within `deadline`."""
+        if not self.configured:
+            return {}
+        if deadline is None:
+            deadline = time.monotonic() + 2
+        params = {"limitDone": 20}
+        if self._config.category:
+            params["groupName"] = self._config.category
+        body = self._call("nzb", params=params, _deadline=deadline)
+        state_map = {
+            0: "queuedDL", 1: "downloading", 2: "downloading", 3: "pausedDL",
+            4: "checkingDL", 5: "unpacking", 6: "unpacking",
+            7: "queuedDL", 8: "checkingDL", 9: "unpacking", 10: "unpacking", 11: "queuedDL",
+            self.DONE_STATE: "downloaded", 20: "downloaded",
+            21: "error", 22: "error", 23: "error", 24: "error",
+        }
+        out: dict[str, dict] = {}
+        for item in (body or {}).get("nzbs") or []:
+            if not isinstance(item, dict):
+                continue
+            ident = str(item.get("id") or item.get("uiTitle") or "").strip()
+            if not ident:
+                continue
+            code = int(item.get("state") or 0)
+            total = int(item.get("totalFileSize") or 0)
+            done = int(item.get("downloadedSize") or 0)
+            raw_pct = _finite(item.get("progress"))
+            if raw_pct is not None:
+                pct = round(max(0.0, min(100.0, raw_pct * 100.0 if raw_pct <= 1.0 and total > done else raw_pct)), 1)
+            elif total > 0:
+                pct = round(max(0.0, min(100.0, (done / total) * 100.0)), 1)
+            else:
+                pct = 100.0 if code in (self.DONE_STATE, 20) else 0.0
+            title = str(item.get("uiTitle") or ident)[:240]
+            out[ident] = {
+                "name": title,
+                "progress": pct,
+                "eta": None,
+                "speed": 0,
+                "size": total if total > 0 else None,
+                "downloaded": done if total > 0 else None,
+                "dl_state": state_map.get(code, "downloading"),
+                "_romarr_exact_title": True,
+            }
         return out
 
 
@@ -1129,15 +1831,20 @@ class Transmission:
                 completed[-1]["_romarr_exact_torrent_owner"] = True
         return completed
 
-    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
-        """Read category-scoped progress within the queue's shared deadline."""
+    def _read_progress(self, *, deadline: float | None = None, rich: bool = False) -> dict[str, dict]:
         import math
 
         if deadline is None:
             deadline = time.monotonic() + 2
-        body = self._call("torrent-get", {"fields": ["hashString", "labels", "percentDone",
-                          "eta", "rateDownload", "status"]}, _deadline=deadline)
+        fields = ["hashString", "labels", "percentDone", "eta", "rateDownload", "status"]
+        if rich:
+            fields = ["hashString", "name", "labels", "percentDone", "eta",
+                      "rateDownload", "status", "totalSize", "haveValid"]
+        body = self._call("torrent-get", {"fields": fields}, _deadline=deadline)
         if body.get("result") != "success":
+            if rich:
+                res = _without_url_secrets(str(body.get("result") or "unavailable"))[:120]
+                raise RuntimeError(f"Transmission RPC failed: {res}")
             return {}
         states = {0: "pausedDL", 1: "queuedDL", 2: "checkingDL", 3: "queuedDL",
                   4: "downloading", 5: "queuedUP", 6: "uploading"}
@@ -1162,12 +1869,31 @@ class Transmission:
                     continue
             except (ValueError, TypeError, OverflowError):
                 continue
-            out[identity] = {"progress": round(max(0, min(1, percent)) * 100, 1),
-                             "eta": int(eta) if 0 <= eta < 8640000 else None,
-                             "speed": max(0, int(speed)), "dl_state": states.get(row.get("status"), "unknown")}
+            item = {
+                "progress": round(max(0, min(1, percent)) * 100, 1),
+                "eta": int(eta) if 0 <= eta < 8640000 else None,
+                "speed": max(0, int(speed)),
+                "dl_state": states.get(row.get("status"), "unknown"),
+            }
+            if rich:
+                total = int(row.get("totalSize") or 0)
+                done = int(row.get("haveValid") or 0)
+                item["name"] = str(row.get("name") or "")[:240]
+                item["hash"] = identity
+                item["size"] = total if total > 0 else None
+                item["downloaded"] = done if total > 0 else None
             if not labels:
-                out[identity]["_romarr_exact_torrent_owner"] = True
+                item["_romarr_exact_torrent_owner"] = True
+            out[identity] = item
         return out
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read category-scoped progress within the queue's shared deadline."""
+        return self._read_progress(deadline=deadline, rich=False)
+
+    def monitor_jobs(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Rich Transmission torrent progress with names and sizes for the dashboard monitor."""
+        return self._read_progress(deadline=deadline, rich=True)
 
 class Vuze(Transmission):
     """Vuze, which is Transmission's RPC wearing a different badge.
@@ -1237,7 +1963,14 @@ class Deluge:
     def configured(self) -> bool:
         return bool(self._config.base_url)
 
-    def _call(self, method: str, params: list, *, _timeout: float | None = None) -> dict:
+    def _call(self, method: str, params: list, *, _timeout: float | None = None,
+              _deadline: float | None = None) -> dict:
+        """One RPC. `_deadline` is a monotonic time that several calls share;
+        once it has passed nothing is sent and `requests.Timeout` is raised."""
+        if _deadline is not None:
+            _timeout = _deadline - time.monotonic()
+            if _timeout <= 0:
+                raise requests.Timeout("out of time for Deluge")
         self._id += 1
         url = self._config.base_url.rstrip("/") + self.RPC_PATH
         req_timeout = (self._config.timeout if _timeout is None
@@ -1252,20 +1985,21 @@ class Deluge:
         except Exception:
             return {}
 
-    def _ready(self, *, _timeout: float | None = None) -> bool:
-        if not self._call("auth.login", [self._config.password], _timeout=_timeout).get("result"):
+    def _ready(self, *, _timeout: float | None = None, _deadline: float | None = None) -> bool:
+        limit = {"_timeout": _timeout} if _deadline is None else {"_deadline": _deadline}
+        if not self._call("auth.login", [self._config.password], **limit).get("result"):
             self.last_error = "Deluge rejected the WebUI password"
             log.warning("Deluge rejected the WebUI password")
             return False
-        if self._call("web.connected", [], _timeout=_timeout).get("result"):
+        if self._call("web.connected", [], **limit).get("result"):
             return True
-        hosts = self._call("web.get_hosts", [], _timeout=_timeout).get("result") or []
+        hosts = self._call("web.get_hosts", [], **limit).get("result") or []
         if not hosts:
             self.last_error = "Deluge WebUI is not attached to a daemon"
             log.warning("Deluge WebUI is not attached to a daemon and knows "
                         "no hosts to attach to")
             return False
-        return bool(self._call("web.connect", [hosts[0][0]], _timeout=_timeout).get("result", True))
+        return bool(self._call("web.connect", [hosts[0][0]], **limit).get("result", True))
 
     def reachable(self) -> bool:
         try:
@@ -1364,6 +2098,115 @@ class Deluge:
         if not name or "/" in name or name in (".", "..") or ":" in name or chr(0) in name:
             return ""
         return base + sep + name
+
+    #: Deluge's states in the words the queue page knows.
+    _QUEUE_STATES = {"downloading": "downloading", "allocating": "downloading",
+                     "queued": "queuedDL", "paused": "pausedDL", "checking": "checkingDL",
+                     "moving": "downloaded", "seeding": "downloaded", "error": "error"}
+
+    def active_downloads(self) -> list[dict]:
+        """Every torrent as the stall check reads it, in qBittorrent's words.
+
+        Raises when Deluge does not answer: an empty list would say that none
+        of its torrents exist, and each one past the stall timeout would be
+        blocklisted while it was still downloading.
+        """
+        if not self._ready():
+            raise RuntimeError(self.last_error or "Deluge is not ready")
+        torrents = self._call("core.get_torrents_status", [
+            {}, ["name", "state", "progress", "download_payload_rate", "num_seeds"]]).get("result")
+        if not isinstance(torrents, dict):
+            raise RuntimeError("Deluge did not list its torrents")
+        return [{
+            "id": str(raw_hash).strip().lower(), "hash": str(raw_hash).strip().lower(),
+            "name": str(row.get("name") or ""),
+            "progress": float(row.get("progress") or 0) / 100,
+            "dlspeed": int(row.get("download_payload_rate") or 0),
+            # Connected seeds, and never the -1 Deluge gives for "not known".
+            "num_seeds": max(0, int(row.get("num_seeds") or 0)),
+            "state": self._QUEUE_STATES.get(str(row.get("state") or "").lower(), "unknown"),
+        } for raw_hash, row in torrents.items() if isinstance(row, dict)]
+
+    def _read_progress(self, *, deadline: float | None = None, rich: bool = False) -> dict[str, dict]:
+        import math
+
+        if not self.configured:
+            return {}
+        if deadline is None:
+            deadline = time.monotonic() + 2
+        fields = ["state", "progress", "eta", "download_payload_rate", "label", "message"]
+        if rich:
+            fields = ["name", "state", "progress", "eta", "download_payload_rate",
+                      "total_size", "total_done", "label", "message"]
+
+        def read() -> dict | None:
+            """Every torrent's status, or None when Deluge did not give it."""
+            result = self._call(
+                "core.get_torrents_status",
+                [{}, fields],
+                _deadline=deadline).get("result")
+            return result if isinstance(result, dict) else None
+
+        # The login lasts, so sign in again only when Deluge wants it.
+        torrents = read()
+        if torrents is None:
+            if not self._ready(_deadline=deadline):
+                if rich:
+                    raise RuntimeError("Deluge authentication failed")
+                return {}
+            torrents = read()
+            if torrents is None:
+                if rich:
+                    raise RuntimeError("Deluge could not list torrents")
+                return {}
+        category = (self._config.category or "").strip()
+        out = {}
+        for raw_hash, row in list(torrents.items())[:10000]:
+            if not isinstance(row, dict):
+                continue
+            label = str(row.get("label") or "").strip()
+            if label == "romarr-soundtracks" or (label and category and label != category):
+                continue
+            try:
+                percent, eta, speed = (float(row.get(key) or 0) for key in
+                                       ("progress", "eta", "download_payload_rate"))
+            except (ValueError, TypeError, OverflowError):
+                continue
+            if not all(math.isfinite(value) for value in (percent, eta, speed)):
+                continue
+            state = self._QUEUE_STATES.get(str(row.get("state") or "").lower(), "unknown")
+            if percent >= 100 and state in ("queuedDL", "pausedDL"):
+                state = "downloaded"
+            h = str(raw_hash).strip().lower()
+            item = {
+                "progress": round(max(0, min(100, percent)), 1),
+                # Deluge answers 0 for "no idea".
+                "eta": int(eta) if 0 < eta < 8640000 else None,
+                "speed": max(0, int(speed)),
+                "dl_state": state,
+                "dl_detail": _without_url_secrets(str(row.get("message") or ""))[:300]
+                if state == "error" else "",
+            }
+            if rich:
+                total = int(row.get("total_size") or 0)
+                done = int(row.get("total_done") or 0)
+                item["name"] = str(row.get("name") or "")[:240]
+                item["hash"] = h
+                item["size"] = total if total > 0 else None
+                item["downloaded"] = done if total > 0 else None
+            out[h] = item
+        return out
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read progress of our torrents within the queue's shared deadline.
+
+        Raises `requests.Timeout` when the time runs out between two calls.
+        """
+        return self._read_progress(deadline=deadline, rich=False)
+
+    def monitor_jobs(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Rich Deluge progress with names and sizes for the dashboard monitor."""
+        return self._read_progress(deadline=deadline, rich=True)
 
     def completed(self, timeout: float | None = None) -> list[dict]:
         """Finished torrents from Deluge, filtered by label when the Label plugin is active."""
@@ -1530,6 +2373,55 @@ class Rtorrent:
                         "save_path": str(directory), "state": "complete"})
         return out
 
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read rTorrent download progress for our category within `deadline`."""
+        if not self.configured:
+            return {}
+        req_timeout = _bounded_timeout(self._config.timeout, deadline)
+        if req_timeout is None:
+            return {}
+        try:
+            rows = self._server(timeout=req_timeout).d.multicall2(
+                "", "main", "d.hash=", "d.name=", "d.complete=", "d.size_bytes=",
+                "d.bytes_done=", "d.down.rate=", "d.is_active=", "d.custom1=", "d.message=")
+        except Exception:
+            return {}
+        out: dict[str, dict] = {}
+        for row in (rows or [])[:10000]:
+            try:
+                raw_hash, name, complete, total, done, speed, active, label, msg = row
+            except (TypeError, ValueError):
+                continue
+            if self._config.category and str(label or "") != self._config.category:
+                continue
+            h = str(raw_hash or "").strip().lower()
+            if not h:
+                continue
+            total_i = max(0, int(total or 0))
+            done_i = max(0, int(done or 0))
+            speed_i = max(0, int(speed or 0))
+            is_done = bool(int(complete or 0))
+            pct = 100.0 if is_done else (round(max(0.0, min(100.0, (done_i / total_i) * 100.0)), 1) if total_i > 0 else 0.0)
+            eta = int((total_i - done_i) / speed_i) if (not is_done and speed_i > 0 and total_i > done_i) else None
+            if is_done:
+                dl_state = "downloaded"
+            elif int(active or 0):
+                dl_state = "downloading" if speed_i > 0 else "stalledDL"
+            else:
+                dl_state = "pausedDL"
+            out[h] = {
+                "name": str(name or "")[:240],
+                "hash": h,
+                "progress": pct,
+                "eta": eta if eta and 0 < eta < 8640000 else None,
+                "speed": speed_i,
+                "size": total_i if total_i > 0 else None,
+                "downloaded": done_i if total_i > 0 else None,
+                "dl_state": dl_state,
+                "dl_detail": _without_url_secrets(str(msg or ""))[:300],
+            }
+        return out
+
 
 @dataclass(frozen=True)
 class SynologyConfig:
@@ -1559,6 +2451,7 @@ class SynologyDownloadStation:
         self._config = config
         self._session = session or requests.Session()
         self._sid = ""
+        self.last_job_id = ""
 
     @property
     def configured(self) -> bool:
@@ -1618,6 +2511,7 @@ class SynologyDownloadStation:
         return bool(self.configured and (self._sid or self._login()))
 
     def add(self, magnet_or_url: str, *, save_path: str | None = None) -> bool:
+        self.last_job_id = ""
         if not self.configured:
             return False
         extra = {"uri": magnet_or_url}
@@ -1628,6 +2522,10 @@ class SynologyDownloadStation:
             log.warning("Download Station rejected the task (code %s)",
                         (body.get("error") or {}).get("code"))
             return False
+        data = body.get("data") if isinstance(body.get("data"), dict) else {}
+        task_id = data.get("id") or data.get("task_id")
+        if task_id:
+            self.last_job_id = str(task_id).strip()
         return True
 
     def completed(self, timeout: float | None = None) -> list[dict]:
@@ -1645,6 +2543,47 @@ class SynologyDownloadStation:
             path = f"{destination}/{title}" if destination else title
             out.append({"name": title, "content_path": path,
                         "save_path": destination, "state": "finished"})
+        return out
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read Synology Download Station task progress within `deadline`."""
+        if not self.configured:
+            return {}
+        if deadline is None:
+            deadline = time.monotonic() + 2
+        body = self._call("list", {"additional": "detail,transfer"}, _deadline=deadline)
+        state_map = {
+            "waiting": "queuedDL", "downloading": "downloading", "paused": "pausedDL",
+            "finishing": "unpacking", "finished": "downloaded", "hash_checking": "checkingDL",
+            "seeding": "uploading", "filehosting_waiting": "queuedDL",
+            "extracting": "unpacking", "error": "error",
+        }
+        out: dict[str, dict] = {}
+        for task in ((body.get("data") or {}).get("tasks") or [])[:500]:
+            if not isinstance(task, dict):
+                continue
+            ident = str(task.get("id") or task.get("title") or "").strip()
+            if not ident:
+                continue
+            transfer = (task.get("additional") or {}).get("transfer") or {}
+            total = max(0, int(task.get("size") or 0))
+            done = max(0, int(transfer.get("size_downloaded") or 0))
+            speed = max(0, int(transfer.get("speed_download") or 0))
+            raw_status = str(task.get("status") or "").lower()
+            pct = 100.0 if raw_status in ("finished", "seeding") else (
+                round(max(0.0, min(100.0, (done / total) * 100.0)), 1) if total > 0 else 0.0
+            )
+            eta = int((total - done) / speed) if (speed > 0 and total > done) else None
+            out[ident] = {
+                "name": str(task.get("title") or ident)[:240],
+                "progress": pct,
+                "eta": eta if eta and 0 < eta < 8640000 else None,
+                "speed": speed,
+                "size": total if total > 0 else None,
+                "downloaded": done if total > 0 else None,
+                "dl_state": state_map.get(raw_status, "unknown"),
+                "_romarr_exact_title": True,
+            }
         return out
 
 
@@ -1755,6 +2694,51 @@ class Aria2:
             out.append({"name": name,
                         "content_path": f"{directory}/{name}" if directory else name,
                         "save_path": directory, "state": "complete"})
+        return out
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read active and waiting aria2 downloads within `deadline`."""
+        if not self.configured:
+            return {}
+        if deadline is None:
+            deadline = time.monotonic() + 2
+        req_timeout = _bounded_timeout(self._config.timeout, deadline)
+        if req_timeout is None:
+            return {}
+        active = self._rpc("aria2.tellActive", [], _timeout=req_timeout) or []
+        req_timeout2 = _bounded_timeout(self._config.timeout, deadline)
+        waiting = (self._rpc("aria2.tellWaiting", [0, 200], _timeout=req_timeout2) or []) if req_timeout2 else []
+        state_map = {"active": "downloading", "waiting": "queuedDL", "paused": "pausedDL",
+                     "complete": "downloaded", "error": "error", "removed": "error"}
+        out: dict[str, dict] = {}
+        for row in (*active, *waiting):
+            if not isinstance(row, dict) or row.get("followedBy"):
+                continue
+            gid = str(row.get("gid") or "").strip()
+            info_hash = str(row.get("infoHash") or "").strip().lower()
+            key = info_hash or gid
+            if not key:
+                continue
+            name = (((row.get("bittorrent") or {}).get("info") or {}).get("name") or "")
+            files = row.get("files") or []
+            if not name and files:
+                name = os.path.basename(str(files[0].get("path") or ""))
+            total = max(0, int(row.get("totalLength") or 0))
+            done = max(0, int(row.get("completedLength") or 0))
+            speed = max(0, int(row.get("downloadSpeed") or 0))
+            pct = round(max(0.0, min(100.0, (done / total) * 100.0)), 1) if total > 0 else 0.0
+            eta = int((total - done) / speed) if (speed > 0 and total > done) else None
+            out[key] = {
+                "name": str(name or key)[:240],
+                "hash": info_hash,
+                "progress": pct,
+                "eta": eta if eta and 0 < eta < 8640000 else None,
+                "speed": speed,
+                "size": total if total > 0 else None,
+                "downloaded": done if total > 0 else None,
+                "dl_state": state_map.get(str(row.get("status") or "").lower(), "unknown"),
+                "dl_detail": _without_url_secrets(str(row.get("errorMessage") or ""))[:300],
+            }
         return out
 
 
@@ -1888,6 +2872,58 @@ class Flood:
                         "save_path": directory, "state": "complete"})
         return out
 
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read Flood torrent progress carrying our tag within `deadline`."""
+        if not self.configured:
+            return {}
+        if deadline is None:
+            deadline = time.monotonic() + 2
+        body = self._call("get", "/torrents", _deadline=deadline) or {}
+        out: dict[str, dict] = {}
+        for raw_hash, torrent in list((body.get("torrents") or {}).items())[:10000]:
+            if not isinstance(torrent, dict):
+                continue
+            tags = torrent.get("tags") or []
+            if self._config.category and self._config.category not in tags:
+                continue
+            h = str(torrent.get("hash") or raw_hash or "").strip().lower()
+            if not h:
+                continue
+            statuses = {str(s).lower() for s in (torrent.get("status") or [])}
+            pct = _finite(torrent.get("percentComplete"))
+            total = max(0, int(torrent.get("sizeBytes") or 0))
+            done = max(0, int(torrent.get("bytesDone") or 0))
+            speed = max(0, int(torrent.get("downRate") or 0))
+            eta_raw = _finite(torrent.get("eta"))
+            if pct is None:
+                pct = round(max(0.0, min(100.0, (done / total) * 100.0)), 1) if total > 0 else 0.0
+            if "error" in statuses:
+                dl_state = "error"
+            elif "checking" in statuses:
+                dl_state = "checkingDL"
+            elif "complete" in statuses:
+                dl_state = "downloaded"
+            elif "downloading" in statuses:
+                dl_state = "downloading"
+            elif "stopped" in statuses or "inactive" in statuses:
+                dl_state = "pausedDL"
+            else:
+                dl_state = "queuedDL"
+            out[h] = {
+                "name": str(torrent.get("name") or "")[:240],
+                "hash": h,
+                "tags": [str(t) for t in tags if str(t).strip()],
+                "progress": round(max(0.0, min(100.0, pct)), 1),
+                "eta": int(eta_raw) if eta_raw is not None and 0 < eta_raw < 8640000 else None,
+                "speed": speed,
+                "size": total if total > 0 else None,
+                "downloaded": done if total > 0 else None,
+                "dl_state": dl_state,
+                "dl_detail": _without_url_secrets(str(torrent.get("message") or ""))[:300]
+                if dl_state == "error" else "",
+            }
+        return out
+
 
 @dataclass(frozen=True)
 class FreeboxConfig:
@@ -1925,6 +2961,7 @@ class FreeboxDownload:
         self._config = config
         self._session = session or requests.Session()
         self._token = ""
+        self.last_job_id = ""
 
     @property
     def configured(self) -> bool:
@@ -1947,7 +2984,7 @@ class FreeboxDownload:
                 log.warning("freebox issued no challenge")
                 return False
             password = hmac.new(self._config.app_token.encode("ascii"),
-                                phrase.encode("ascii"), hashlib.sha1).hexdigest()
+                                phrase.encode("ascii"), hashlib.sha1).hexdigest()  # NOSONAR - Freebox OS API mandates HMAC-SHA1
             req_timeout = _bounded_timeout(self._config.timeout, _deadline)
             if req_timeout is None:
                 return False
@@ -1997,6 +3034,7 @@ class FreeboxDownload:
         return bool(self.configured and (self._token or self._open_session()))
 
     def add(self, magnet_or_url: str, *, save_path: str | None = None) -> bool:
+        self.last_job_id = ""
         if not self.configured:
             return False
         form = {"download_url": magnet_or_url}
@@ -2011,6 +3049,9 @@ class FreeboxDownload:
             log.warning("freebox refused the download (%s)",
                         body.get("error_code"))
             return False
+        res = body.get("result") if isinstance(body.get("result"), dict) else {}
+        if res.get("id") is not None:
+            self.last_job_id = str(res["id"]).strip()
         return True
 
     def completed(self, timeout: float | None = None) -> list[dict]:
@@ -2030,6 +3071,47 @@ class FreeboxDownload:
                         "save_path": directory, "state": "done"})
         return out
 
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read Freebox download progress within `deadline`."""
+        if not self.configured:
+            return {}
+        if deadline is None:
+            deadline = time.monotonic() + 2
+        body = self._call("get", "downloads/", _deadline=deadline)
+        state_map = {
+            "stopped": "pausedDL", "queued": "queuedDL", "starting": "queuedDL",
+            "downloading": "downloading", "stopping": "pausedDL", "error": "error",
+            "done": "downloaded", "checking": "checkingDL", "repairing": "unpacking",
+            "extracting": "unpacking", "seeding": "uploading", "retry": "queuedDL",
+        }
+        out: dict[str, dict] = {}
+        for task in (body.get("result") or [])[:500]:
+            if not isinstance(task, dict):
+                continue
+            ident = str(task.get("id") or task.get("name") or "").strip()
+            if not ident:
+                continue
+            total = max(0, int(task.get("size") or 0))
+            done = max(0, int(task.get("rx_bytes") or 0))
+            speed = max(0, int(task.get("rx_rate") or 0))
+            rx_pct = _finite(task.get("rx_pct"))
+            pct = round(max(0.0, min(100.0, rx_pct / 100.0)), 1) if rx_pct is not None else (
+                round(max(0.0, min(100.0, (done / total) * 100.0)), 1) if total > 0 else 0.0
+            )
+            eta_raw = _finite(task.get("eta"))
+            out[ident] = {
+                "name": str(task.get("name") or ident)[:240],
+                "progress": pct,
+                "eta": int(eta_raw) if eta_raw is not None and 0 < eta_raw < 8640000 else None,
+                "speed": speed,
+                "size": total if total > 0 else None,
+                "downloaded": done if total > 0 else None,
+                "dl_state": state_map.get(str(task.get("status") or "").lower(), "unknown"),
+                "dl_detail": _without_url_secrets(str(task.get("error") or ""))[:300],
+                "_romarr_exact_title": True,
+            }
+        return out
+
 
 def _from_base64(value: str) -> str:
     """Decode a Freebox path, or hand back what we were given.
@@ -2047,10 +3129,61 @@ def _from_base64(value: str) -> str:
 #: The uTorrent WebUI's torrent list is positional: an array per torrent with
 #: nothing naming the slots. Hadouken copied the format wholesale, so both
 #: read it through these. Only the four that matter here are named.
+UTORRENT_HASH = 0
+UTORRENT_STATUS = 1
 UTORRENT_NAME = 2
+UTORRENT_SIZE = 3
 UTORRENT_PROGRESS = 4        # tenths of a percent, so 1000 is finished
+UTORRENT_DOWNLOADED = 5
+UTORRENT_DL_SPEED = 9
+UTORRENT_ETA = 10
 UTORRENT_LABEL = 11
 UTORRENT_SAVE_PATH = 26
+
+
+def _utorrent_progress(rows, category: str) -> dict[str, dict]:
+    """Per-infohash progress from a uTorrent/Hadouken torrent list."""
+    out: dict[str, dict] = {}
+    for row in (rows or [])[:10000]:
+        if not isinstance(row, (list, tuple)) or len(row) <= UTORRENT_LABEL:
+            continue
+        if category and str(row[UTORRENT_LABEL] or "") != category:
+            continue
+        h = str(row[UTORRENT_HASH] or "").strip().lower()
+        if not h:
+            continue
+        try:
+            permille = int(row[UTORRENT_PROGRESS] or 0)
+            status_bits = int(row[UTORRENT_STATUS] or 0)
+            total = max(0, int(row[UTORRENT_SIZE] or 0))
+            done = max(0, int(row[UTORRENT_DOWNLOADED] or 0))
+            speed = max(0, int(row[UTORRENT_DL_SPEED] or 0))
+            eta_raw = int(row[UTORRENT_ETA] or -1)
+        except (TypeError, ValueError):
+            continue
+        if status_bits & 16:
+            dl_state = "error"
+        elif status_bits & 2:
+            dl_state = "checkingDL"
+        elif permille >= 1000:
+            dl_state = "downloaded"
+        elif status_bits & 32:
+            dl_state = "pausedDL"
+        elif status_bits & 1:
+            dl_state = "downloading"
+        else:
+            dl_state = "queuedDL"
+        out[h] = {
+            "name": str(row[UTORRENT_NAME] or "")[:240],
+            "hash": h,
+            "progress": round(max(0.0, min(100.0, permille / 10.0)), 1),
+            "eta": eta_raw if 0 < eta_raw < 8640000 else None,
+            "speed": speed,
+            "size": total if total > 0 else None,
+            "downloaded": done if total > 0 else None,
+            "dl_state": dl_state,
+        }
+    return out
 
 
 def _utorrent_completed(rows, category: str) -> list[dict]:
@@ -2160,6 +3293,16 @@ class Hadouken:
             return []
         body = self._rpc("webui.list", _timeout=timeout) or {}
         return _utorrent_completed(body.get("torrents"), self._config.category)
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read Hadouken torrent progress within `deadline`."""
+        if not self.configured:
+            return {}
+        req_timeout = _bounded_timeout(self._config.timeout, deadline)
+        if req_timeout is None:
+            return {}
+        body = self._rpc("webui.list", _timeout=req_timeout) or {}
+        return _utorrent_progress(body.get("torrents"), self._config.category)
 
 
 @dataclass(frozen=True)
@@ -2287,6 +3430,15 @@ class UTorrent:
         body = self._call({"list": 1}, _deadline=deadline)
         return _utorrent_completed(body.get("torrents"), self._config.category)
 
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read uTorrent download progress within `deadline`."""
+        if not self.configured:
+            return {}
+        if deadline is None:
+            deadline = time.monotonic() + 2
+        body = self._call({"list": 1}, _deadline=deadline)
+        return _utorrent_progress(body.get("torrents"), self._config.category)
+
 
 @dataclass(frozen=True)
 class PorlaConfig:
@@ -2387,6 +3539,57 @@ class Porla:
                         "save_path": directory, "state": "complete"})
         return out
 
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read porla torrent progress within `deadline`."""
+        if not self.configured:
+            return {}
+        req_timeout = _bounded_timeout(self._config.timeout, deadline)
+        if req_timeout is None:
+            return {}
+        params: dict[str, object] = {"page_size": 500}
+        if self._config.category:
+            params["filters"] = {"category": self._config.category}
+        result = self._rpc("torrents.list", params, _timeout=req_timeout) or {}
+        out: dict[str, dict] = {}
+        for torrent in (result.get("torrents") or [])[:10000]:
+            if not isinstance(torrent, dict):
+                continue
+            ih = torrent.get("info_hash")
+            if isinstance(ih, list):
+                h = str(ih[0] or (ih[1] if len(ih) > 1 else "") or "").strip().lower()
+            else:
+                h = str(ih or "").strip().lower()
+            if not h:
+                continue
+            pct_raw = _finite(torrent.get("progress") or 0)
+            if pct_raw is None:
+                continue
+            pct = round(max(0.0, min(1.0, pct_raw)) * 100.0, 1)
+            speed = max(0, int(torrent.get("download_rate") or 0))
+            total = max(0, int(torrent.get("size") or 0))
+            done = max(0, int(torrent.get("total_done") or 0))
+            eta_raw = _finite(torrent.get("eta"))
+            flags = torrent.get("flags") or []
+            if torrent.get("error"):
+                dl_state = "error"
+            elif pct >= 100.0:
+                dl_state = "downloaded"
+            elif "paused" in flags:
+                dl_state = "pausedDL"
+            else:
+                dl_state = "downloading" if speed > 0 else "queuedDL"
+            out[h] = {
+                "name": str(torrent.get("name") or "")[:240],
+                "hash": h,
+                "progress": pct,
+                "eta": int(eta_raw) if eta_raw is not None and 0 < eta_raw < 8640000 else None,
+                "speed": speed,
+                "size": total if total > 0 else None,
+                "downloaded": done if total > 0 else None,
+                "dl_state": dl_state,
+            }
+        return out
+
 
 @dataclass(frozen=True)
 class DebridConfig:
@@ -2467,6 +3670,9 @@ class DebridClient:
         self._probe_state = threading.local()
         self._fetched_lock = threading.RLock()
         self._fetched_local: dict[str, dict] = {}
+        self._rate_limit_lock = threading.Lock()
+        self._rate_limited_until: float = 0.0
+        self._rate_limit_streak: int = 0
 
     @property
     def configured(self) -> bool:
@@ -2503,9 +3709,52 @@ class DebridClient:
             return base
         return min(base, max(0.01, deadline - time.monotonic()))
 
+    def _invalidate_poll_cache(self) -> None:
+        """Clear any short-lived listing cache after ledger changes."""
+
+    def _is_rate_limited(self) -> bool:
+        """True while backing off after HTTP 429 or an explicit rate-limit refusal."""
+        lock = getattr(self, "_rate_limit_lock", None)
+        if lock is None:
+            return False
+        with lock:
+            return time.monotonic() < getattr(self, "_rate_limited_until", 0.0)
+
+    def _note_rate_limit(self, response=None) -> float:
+        """Record a rate-limit response and pause polling via Retry-After or backoff."""
+        retry_after: float | None = retry_after_seconds(response) if response is not None else None
+        self._last_api_error = True
+        lock = getattr(self, "_rate_limit_lock", None)
+        if lock is None:
+            return max(5.0, min(600.0, retry_after or 30.0))
+        with lock:
+            streak = getattr(self, "_rate_limit_streak", 0)
+            if retry_after is not None and retry_after > 0:
+                delay = max(5.0, min(600.0, retry_after))
+            else:
+                delay = min(300.0, 30.0 * (2 ** min(streak, 4)))
+            self._rate_limit_streak = streak + 1
+            self._rate_limited_until = max(
+                getattr(self, "_rate_limited_until", 0.0),
+                time.monotonic() + delay,
+            )
+        log.warning("%s rate-limited (HTTP 429); pausing API polling for %ds",
+                    self.name, int(round(delay)))
+        return delay
+
+    def _clear_rate_limit(self) -> None:
+        lock = getattr(self, "_rate_limit_lock", None)
+        if lock is None:
+            return
+        with lock:
+            self._rate_limit_streak = 0
+
     def _get(self, path: str, params: dict | None = None):
         """Perform a bounded GET request against the debrid API."""
         if self._probe_timed_out():
+            return None
+        if self._is_rate_limited():
+            self._last_api_error = True
             return None
         # params is only passed when there is one: a service whose GETs never
         # take a query string should not have every call carry an empty dict.
@@ -2514,7 +3763,11 @@ class DebridClient:
             kwargs["params"] = params
         try:
             response = self._session.get(f"{self._config.base_url}{path}", **kwargs)
+            if getattr(response, "status_code", 0) == 429:
+                self._note_rate_limit(response)
+                return None
             response.raise_for_status()
+            self._clear_rate_limit()
             return response.json()
         except (requests.RequestException, ValueError) as err:
             self._last_api_error = True
@@ -2526,13 +3779,20 @@ class DebridClient:
         """Perform a bounded POST request against the debrid API."""
         if self._probe_timed_out():
             return None
+        if self._is_rate_limited():
+            self._last_api_error = True
+            return None
         kwargs = {"data": data, "headers": self._headers(),
                   "timeout": self._request_timeout()}
         if files is not None:
             kwargs["files"] = files
         try:
             response = self._session.post(f"{self._config.base_url}{path}", **kwargs)
+            if getattr(response, "status_code", 0) == 429:
+                self._note_rate_limit(response)
+                return None
             response.raise_for_status()
+            self._clear_rate_limit()
             if not response.text:
                 return {}
             return response.json()
@@ -2547,7 +3807,8 @@ class DebridClient:
     def _ledger_path(self) -> Path:
         return Path(self._config.save_path) / self.LEDGER
 
-    def _ours(self) -> list:
+    def _all_ours(self) -> list:
+        """Read all ledger entries, including retired imported records."""
         with self._ledger_lock:
             try:
                 rows = json.loads(self._ledger_path().read_text())
@@ -2556,6 +3817,12 @@ class DebridClient:
             if not isinstance(rows, list) or any(not isinstance(row, (str, dict)) for row in rows):
                 raise ValueError("invalid debrid ledger; preserve and repair it")
             return rows
+
+    def _ours(self) -> list:
+        return [
+            entry for entry in self._all_ours()
+            if not (isinstance(entry, dict) and entry.get("imported"))
+        ]
 
     @staticmethod
     def _entry_id(entry) -> str:
@@ -2569,6 +3836,10 @@ class DebridClient:
         if isinstance(entry, dict):
             return str(entry.get("id", ""))
         return str(entry)
+
+    def _job_id_for_entry(self, entry) -> str:
+        """Canonical queue identity recorded for a ledger entry."""
+        return self._entry_id(entry)
 
     def _remember(self, item_id, **extra) -> bool:
         """Atomically record a submitted job, including across concurrent grabs."""
@@ -2585,16 +3856,29 @@ class DebridClient:
                 # A second game from the same collection torrent is a job of
                 # its own: same service id, its own selection, so it stages
                 # and completes under its own identity.
-                if any(self._entry_matches(entry, item_id, extra.get("select"))
-                       for entry in entries):
-                    return True
-                entries.append({"id": str(item_id), **extra} if extra else str(item_id))
+                existing_idx = next(
+                    (i for i, entry in enumerate(entries)
+                     if self._entry_matches(entry, item_id, extra.get("select"))),
+                    None,
+                )
+                if existing_idx is not None:
+                    existing = entries[existing_idx]
+                    prev_gen = int(existing.get("generation") or 0) if isinstance(existing, dict) else 0
+                    base = existing if isinstance(existing, dict) else {"id": str(existing)}
+                    revived = {k: v for k, v in base.items()
+                               if k not in ("imported", "failed")}
+                    revived.update(extra)
+                    revived["generation"] = prev_gen + 1
+                    entries[existing_idx] = revived
+                else:
+                    entries.append({"id": str(item_id), **extra} if extra else str(item_id))
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                                  prefix=".romarr-debrid-", delete=False) as handle:
                     tmp = Path(handle.name)
                     json.dump(entries, handle)
                 tmp.replace(path)
+                self._invalidate_poll_cache()
                 return True
             except OSError as err:
                 log.warning("could not record the %s item id: %s", self.name, type(err).__name__)
@@ -2603,6 +3887,96 @@ class DebridClient:
                 if tmp is not None:
                     with suppress(OSError):
                         tmp.unlink(missing_ok=True)
+
+    def mark_imported(self, download_id: str, *, expected_generation: int | None = None) -> bool:
+        """Mark an imported ledger job so ROMarr stops polling or re-fetching it.
+
+        When `expected_generation` is given, only retire the matching submission
+        generation so a concurrent re-grab of the same torrent is never retired
+        by an older import completing.
+        """
+        raw_id = str(download_id or "").strip()
+        if not raw_id:
+            return False
+        path = self._ledger_path()
+        tmp = None
+        changed = False
+        with self._ledger_lock:
+            try:
+                entries = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(entries, list):
+                    return False
+                for i, entry in enumerate(entries):
+                    if self._job_id_for_entry(entry) == raw_id:
+                        base = entry if isinstance(entry, dict) else {"id": str(entry)}
+                        if (expected_generation is not None
+                                and int(base.get("generation") or 0) != int(expected_generation)):
+                            continue
+                        if not base.get("imported"):
+                            entries[i] = {**base, "imported": True}
+                            changed = True
+                if not changed:
+                    return False
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                                 prefix=".romarr-debrid-", delete=False) as handle:
+                    tmp = Path(handle.name)
+                    json.dump(entries, handle)
+                tmp.replace(path)
+            except (OSError, ValueError) as err:
+                log.warning("could not mark %s item imported: %s", self.name, type(err).__name__)
+                return False
+            finally:
+                if tmp is not None:
+                    with suppress(OSError):
+                        tmp.unlink(missing_ok=True)
+        self._invalidate_poll_cache()
+        return True
+
+    def remove_download(self, download_id: str, *, delete_files: bool = False) -> bool:
+        """Remove a dead or cancelled job from the local ledger so polling stops."""
+        raw_id = str(download_id or "").strip()
+        if not raw_id:
+            return False
+        path = self._ledger_path()
+        tmp = None
+        removed = False
+        with self._ledger_lock:
+            try:
+                entries = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(entries, list):
+                    return False
+                kept = [e for e in entries if self._job_id_for_entry(e) != raw_id]
+                if len(kept) == len(entries):
+                    return False
+                removed = True
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                                 prefix=".romarr-debrid-", delete=False) as handle:
+                    tmp = Path(handle.name)
+                    json.dump(kept, handle)
+                tmp.replace(path)
+            except (OSError, ValueError) as err:
+                log.warning("could not remove %s ledger entry: %s", self.name, type(err).__name__)
+                return False
+            finally:
+                if tmp is not None:
+                    with suppress(OSError):
+                        tmp.unlink(missing_ok=True)
+        if removed:
+            self._invalidate_poll_cache()
+            cache = self._read_fetched_cache()
+            base = Path(self._config.save_path).resolve() if self._config.save_path else None
+            for target_key, meta in list(cache.items()):
+                row = meta.get("row") if isinstance(meta, dict) else None
+                if isinstance(row, dict) and str(row.get("id") or "") == raw_id:
+                    self._update_fetched_cache(target_key, clear_completed=True, clear_links=True)
+                    if delete_files and base is not None:
+                        try:
+                            target_path = Path(target_key).resolve()
+                            if target_path.is_relative_to(base) and target_path != base:
+                                shutil.rmtree(target_path, ignore_errors=True)
+                        except OSError:
+                            pass
+        return removed
 
     @classmethod
     def _entry_matches(cls, entry, item_id, select=None) -> bool:
@@ -2776,9 +4150,7 @@ class DebridClient:
         False when the ledger could not be written: a job nothing recorded
         would be reported as grabbed and never fetched.
         """
-        # This is a persisted deduplication key for the same URL, never a verifier.
-        digest = hashlib.sha1(url.encode("utf-8"), usedforsecurity=False)  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
-        key = "link:" + digest.hexdigest()[:24]
+        key = "link:" + hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
         folder = self._job_folder_name(name, _basename_of(url) or key[5:])
         self._remember(key, link=url, name=folder)
         return any(self._entry_id(e) == key for e in self._ours())
@@ -2812,6 +4184,39 @@ class DebridClient:
             return []
         return [{"name": str(item[0]), "worker_active": True, "progress": 1.0}
                 for item in finished if item]
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read cloud/fetch progress for debrid transfers within `deadline`."""
+        if not self.configured:
+            return {}
+        out: dict[str, dict] = {}
+        prev = self._get_probe_deadline()
+        if deadline is not None:
+            self._set_probe_deadline(deadline)
+        try:
+            rows = self.active_downloads()
+        finally:
+            self._set_probe_deadline(prev)
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            key = str(row.get("id") or row.get("hash") or row.get("name") or "").strip()
+            if not key:
+                continue
+            pct = _finite(row.get("progress"))
+            pct_val = round(max(0.0, min(1.0, pct)) * 100.0, 1) if pct is not None else None
+            speed = max(0, int(row.get("dlspeed") or row.get("speed") or 0))
+            state = str(row.get("state") or ("downloading" if row.get("worker_active") else "queuedDL"))
+            out[key] = {
+                "name": str(row.get("name") or key)[:240],
+                "hash": str(row.get("hash") or "").strip().lower(),
+                "progress": pct_val,
+                "eta": None,
+                "speed": speed,
+                "dl_state": state,
+                "_romarr_exact_title": bool(not row.get("id") and not row.get("hash") and row.get("name")),
+            }
+        return out
 
     def _finished(self) -> list[tuple[str, list]]:
         """`(name, links)` for every one of our items the cloud has finished.
@@ -2914,13 +4319,38 @@ class DebridClient:
         links = entry.get("links")
         return {str(k): str(v) for k, v in links.items()} if isinstance(links, dict) else {}
 
+    def _imported_job_ids(self) -> set[str]:
+        """Job IDs already imported into the library that must not be polled again."""
+        reader = getattr(self, "_all_ours", None)
+        entries = reader() if callable(reader) else self._ours()
+        return {
+            self._job_id_for_entry(entry)
+            for entry in entries
+            if isinstance(entry, dict) and entry.get("imported")
+        }
+
+    def _entry_generations(self) -> dict[str, int]:
+        """Return `{job_id: generation}` for active ledger entries."""
+        out: dict[str, int] = {}
+        for entry in self._ours():
+            job_id = self._job_id_for_entry(entry)
+            if job_id:
+                out[job_id] = int(entry.get("generation") or 0) if isinstance(entry, dict) else 0
+        return out
+
     def _cached_completed_rows(self) -> dict[str, dict]:
         """Return locally cached completed rows whose fetched files still exist without collisions."""
+        imported_ids = self._imported_job_ids()
+        gen_fn = getattr(self, "_entry_generations", None)
+        generations = gen_fn() if callable(gen_fn) else {}
         verified: dict[str, dict] = {}
         for entry in self._read_fetched_cache().values():
             row = entry.get("row")
             files = entry.get("files")
             if not isinstance(row, dict) or not isinstance(files, list) or not files:
+                continue
+            row_id = str(row.get("id") or "")
+            if row_id and row_id in imported_ids:
                 continue
             names = [str(fname) for fname in files if fname]
             if len(names) != len(files):
@@ -2934,7 +4364,10 @@ class DebridClient:
             if not target.is_dir():
                 continue
             if all((target / name).is_file() for name in names):
-                verified[str(target)] = dict(row)
+                enriched = dict(row)
+                if row_id and row_id in generations:
+                    enriched["_debrid_generation"] = generations[row_id]
+                verified[str(target)] = enriched
         return verified
 
     def _expected_filenames(self, links: list, target, *, fetch: bool = True) -> list[str] | None:
@@ -3006,6 +4439,8 @@ class DebridClient:
         if timeout is not None:
             self._set_probe_deadline(time.monotonic() + max(0.0, float(timeout)))
         try:
+            gen_fn = getattr(self, "_entry_generations", None)
+            generations = gen_fn() if callable(gen_fn) else {}
             for entry in self._finished():
                 job = entry if isinstance(entry, _DebridJob) else _DebridJob(*entry)
                 links = job.links
@@ -3018,13 +4453,16 @@ class DebridClient:
                         row["hash"] = str(job.info_hash)
                     if job.job_id:
                         row["id"] = job.job_id
+                        if job.job_id in generations:
+                            row["_debrid_generation"] = generations[job.job_id]
                     if fetch and links:
                         recorded = self._recorded_links_for(target)
                         files = [recorded.get(self._link_key(link), "") for link in links]
                         if (len(files) == len(links) and all(files)
                                 and len({os.path.normcase(f) for f in files}) == len(files)):
+                            cache_row = {k: v for k, v in row.items() if k != "_debrid_generation"}
                             self._update_fetched_cache(
-                                target, completed_row=row, files=files,
+                                target, completed_row=cache_row, files=files,
                             )
                     out.append(row)
                     seen_paths.add(str(target))
@@ -3040,6 +4478,18 @@ class DebridClient:
             self._set_probe_deadline(prev_deadline)
         return out
 
+    def _hint_filename_for_link(self, link) -> str:
+        """Best-effort local filename for a link without minting a new remote URL."""
+        default_resolve = type(self)._resolve is DebridClient._resolve
+        if isinstance(link, tuple):
+            if len(link) == 2:
+                return os.path.basename(str(link[0] or "").replace("\\", "/")).strip()
+            if len(link) == 3:
+                return os.path.basename(str(link[2] or "").replace("\\", "/")).strip()
+        elif default_resolve and isinstance(link, str):
+            return _basename_of(link)
+        return ""
+
     def _fetch_links(self, links: list, target, *, fetch=True) -> bool:
         """Download every link into `target/`. True if all the files are
         present afterwards, counting ones a previous sweep already fetched."""
@@ -3054,6 +4504,17 @@ class DebridClient:
         recorded = self._recorded_links_for(target)
         for link in links:
             link_key = self._link_key(link)
+            known_name = recorded.get(link_key, "") or self._hint_filename_for_link(link)
+            if known_name:
+                known_dest = Path(target) / known_name
+                norm_known = os.path.normcase(known_name)
+                if known_dest.is_file() and norm_known not in seen_names:
+                    seen_names.add(norm_known)
+                    resolved_names[link_key] = known_dest.name
+                    continue
+            if self._is_rate_limited() or self._probe_timed_out():
+                ok = False
+                break
             filename, url = self._resolve(link)
             if not url:
                 known_name = recorded.get(link_key, "")
@@ -3182,8 +4643,13 @@ class RealDebrid(DebridClient):
         if not torrent_id:
             return False
         # Without file selection the torrent sits in "waiting_files" forever.
-        self._post(f"/torrents/selectFiles/{torrent_id}", {"files": "all"})
-        self._remember(str(torrent_id))
+        # If a transient error or rate-limit cooldown prevents selectFiles right
+        # after addMagnet, record `select_all_pending` so `_finished()` retries it.
+        picked = self._post(f"/torrents/selectFiles/{torrent_id}", {"files": "all"})
+        if picked is None:
+            self._remember(str(torrent_id), select_all_pending=True)
+        else:
+            self._remember(str(torrent_id))
         self.last_job_id = str(torrent_id)
         return True
 
@@ -3227,7 +4693,7 @@ class RealDebrid(DebridClient):
             outcome = None
         if outcome is False:
             self.last_error = "the selected collection path did not match a Real-Debrid file"
-            if not any(self._entry_id(e) == torrent_id for e in self._ours()) \
+            if not any(self._entry_id(e) == torrent_id for e in self._all_ours()) \
                     and not self._delete_torrent(torrent_id):
                 self.last_error += ", and ROMarr could not remove the torrent from Real-Debrid"
             return False
@@ -3311,12 +4777,17 @@ class RealDebrid(DebridClient):
                 continue
             torrent_id = self._entry_id(entry)
             info = self._get(f"/torrents/info/{torrent_id}")
-            if (info and info.get("status") == "waiting_files_selection"
-                    and isinstance(entry, dict) and entry.get("select")):
-                # Recorded before Real-Debrid had listed the collection's files.
-                if self._select_collection_file(torrent_id, entry) is False:
-                    self._fail_selection(torrent_id, entry)
-                continue
+            if info and info.get("status") == "waiting_files_selection":
+                if isinstance(entry, dict) and entry.get("select"):
+                    # Recorded before Real-Debrid had listed the collection's files.
+                    if self._select_collection_file(torrent_id, entry) is False:
+                        self._fail_selection(torrent_id, entry)
+                    continue
+                if isinstance(entry, dict) and entry.get("select_all_pending"):
+                    picked = self._post(f"/torrents/selectFiles/{torrent_id}", {"files": "all"})
+                    if picked is not None:
+                        self._update_entry(torrent_id, None, select_all_pending=False)
+                    continue
             if not info or info.get("status") != "downloaded":
                 continue
             out.append(_DebridJob(
@@ -3559,12 +5030,28 @@ class TorBox(DebridClient):
         "DOWNLOAD_NOT_CACHED": "TorBox does not have this torrent cached.",
         "ACTIVE_LIMIT": "TorBox has no free download slots.",
         "DOWNLOAD_TOO_LARGE": "This torrent exceeds the TorBox account's size limit.",
+        "COOLDOWN_LIMIT": "TorBox rate-limited this request; ROMarr has paused polling.",
+        "RATE_LIMIT": "TorBox rate-limited this request; ROMarr has paused polling.",
+        "TOO_MANY_REQUESTS": "TorBox rate-limited this request; ROMarr has paused polling.",
     }
+    #: Reuse one `/torrents/mylist` listing across overlapping queue/import/stall sweeps.
+    MYLIST_CACHE_TTL = 30.0
 
     def __init__(self, config: DebridConfig, session: requests.Session | None = None):
         """Keep each submission's result on its calling thread."""
         super().__init__(config, session)
         self._submission = threading.local()
+        self._mylist_lock = threading.Lock()
+        self._mylist_cache: tuple[float, list[dict], bool] | None = None
+
+    def _invalidate_poll_cache(self) -> None:
+        lock = getattr(self, "_mylist_lock", None)
+        if lock is not None:
+            with lock:
+                self._mylist_cache = None
+
+    def _job_id_for_entry(self, entry) -> str:
+        return self._job_id(self._entry_id(entry), entry)
 
     @property
     def last_job_id(self) -> str:
@@ -3645,6 +5132,9 @@ class TorBox(DebridClient):
         if not self.configured:
             self._submission.error = "TorBox needs an API key and save path."
             return False
+        if self._is_rate_limited():
+            self._submission.error = self.REFUSALS["RATE_LIMIT"]
+            return False
         data = {}
         seed = self.SEED_MODES.get(getattr(self._config, "seed_mode", ""))
         if seed:
@@ -3666,11 +5156,14 @@ class TorBox(DebridClient):
             body = {}
         if not isinstance(body, dict):
             body = {}
+        code = body.get("error")
+        if status == 429 or code in ("COOLDOWN_LIMIT", "RATE_LIMIT", "TOO_MANY_REQUESTS"):
+            self._note_rate_limit(response)
         if not 200 <= status < 300 or body.get("success") is not True:
-            code = body.get("error")
             label = self.REFUSALS.get(code) if isinstance(code, str) else None
             self._submission.error = label or f"TorBox rejected the torrent (HTTP {status})."
             return False
+        self._clear_rate_limit()
         result = body.get("data")
         ident = self._id(result.get("torrent_id")) if isinstance(result, dict) else ""
         if not ident:
@@ -3693,25 +5186,81 @@ class TorBox(DebridClient):
         key = self._selection_key(entry)
         return f"torbox:{ident}:{key}" if key else f"torbox:{ident}"
 
-    def _owned_torrents(self):
-        """Yield only ledger-owned torrents, paging past a large account's newest jobs."""
-        mine: dict[str, list] = {}
-        for entry in self._ours():
-            mine.setdefault(self._entry_id(entry), []).append(entry)
-        if not mine:
-            return
+    def _mylist_rows(self, needed_ids: set[str]) -> list[dict]:
+        """Fetch `/torrents/mylist` with a short TTL cache so sweeps never hammer TorBox."""
+        lock = getattr(self, "_mylist_lock", None)
+        now = time.monotonic()
+        if lock is not None:
+            with lock:
+                cached = getattr(self, "_mylist_cache", None)
+            if cached is not None and (now - cached[0]) < self.MYLIST_CACHE_TTL:
+                _, cached_rows, complete = cached
+                if complete:
+                    return list(cached_rows)
+                cached_ids = {self._id(r.get("id")) for r in cached_rows if isinstance(r, dict)}
+                if needed_ids <= cached_ids:
+                    return list(cached_rows)
         limit = 1000
+        collected: list[dict] = []
+        found: set[str] = set()
+        got_page = False
+        complete = False
         for offset in range(0, 4 * limit, limit):
             body = self._get("/torrents/mylist", {"offset": offset, "limit": limit})
             rows = body.get("data") if isinstance(body, dict) and body.get("success") is True else None
             if not isinstance(rows, list):
-                return
+                break
+            got_page = True
             for row in rows:
-                ident = self._id(row.get("id")) if isinstance(row, dict) else ""
-                if ident in mine:
-                    yield ident, row, mine.pop(ident)
-            if not mine or len(rows) < limit or self._probe_timed_out():
+                if isinstance(row, dict):
+                    collected.append(row)
+                    ident = self._id(row.get("id"))
+                    if ident:
+                        found.add(ident)
+            if len(rows) < limit:
+                complete = True
+                break
+            if needed_ids <= found or self._probe_timed_out() or self._is_rate_limited():
+                break
+        if got_page and lock is not None:
+            with lock:
+                self._mylist_cache = (time.monotonic(), list(collected), complete)
+        return collected
+
+    def _owned_torrents(self, *, skip_job_ids: set[str] | None = None):
+        """Yield active ledger-owned torrents without polling already-imported jobs."""
+        skip = skip_job_ids or set()
+        mine: dict[str, list] = {}
+        for entry in self._ours():
+            if isinstance(entry, dict) and (entry.get("imported") or entry.get("failed")):
+                continue
+            if self._job_id_for_entry(entry) in skip:
+                continue
+            mine.setdefault(self._entry_id(entry), []).append(entry)
+        if not mine:
+            return
+        for row in self._mylist_rows(set(mine)):
+            ident = self._id(row.get("id")) if isinstance(row, dict) else ""
+            if ident in mine:
+                yield ident, row, mine.pop(ident)
+            if not mine:
                 return
+
+    def completed(self, *, fetch=True, timeout: float | None = None) -> list[dict]:
+        """Short-circuit remote polling when all active jobs are already staged on disk."""
+        if not self.configured:
+            return []
+        if fetch and self._config.save_path:
+            cached = self._cached_completed_rows()
+            cached_ids = {str(r.get("id") or "") for r in cached.values() if r.get("id")}
+            pending = [
+                entry for entry in self._ours()
+                if not (isinstance(entry, dict) and (entry.get("imported") or entry.get("failed")))
+                and self._job_id_for_entry(entry) not in cached_ids
+            ]
+            if not pending:
+                return list(cached.values())
+        return super().completed(fetch=fetch, timeout=timeout)
 
     def _finished(self) -> list[_DebridJob]:
         """Return complete and present torrents whose file IDs can all be resolved."""
@@ -3773,6 +5322,48 @@ class TorBox(DebridClient):
                             "progress": 1.0 if ready else 0.0,
                             "dlspeed": row.get("download_speed") or 0,
                             "num_seeds": row.get("seeds") or row.get("seeders") or 0})
+        return out
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Read TorBox owned torrent progress, speed, and ETA within `deadline`."""
+        if not self.configured:
+            return {}
+        states = {"paused": "pausedDL", "queuedDL": "queuedDL", "stoppedDL": "pausedDL",
+                  "metaDL": "checkingDL", "checkingResumeData": "checkingDL",
+                  "downloading": "downloading", "forcedDL": "downloading"}
+        out: dict[str, dict] = {}
+        prev = self._get_probe_deadline()
+        if deadline is not None:
+            self._set_probe_deadline(deadline)
+        try:
+            owned = list(self._owned_torrents())
+        finally:
+            self._set_probe_deadline(prev)
+        for ident, row, _ in owned:
+            state = states.get(str(row.get("download_state") or ""))
+            ready = row.get("download_finished") is True and row.get("download_present") is True
+            if not (state or ready):
+                continue
+            raw_pct = _finite(row.get("progress"))
+            if ready:
+                pct = 100.0
+            elif raw_pct is not None:
+                pct = round(max(0.0, min(100.0, raw_pct * 100.0 if raw_pct <= 1.0 else raw_pct)), 1)
+            else:
+                pct = 0.0
+            speed = max(0, int(row.get("download_speed") or 0))
+            total = max(0, int(row.get("size") or 0))
+            eta_raw = _finite(row.get("eta"))
+            out[f"torbox:{ident}"] = {
+                "name": str(row.get("name") or ident)[:240],
+                "hash": str(row.get("hash") or "").strip().lower(),
+                "progress": pct,
+                "eta": int(eta_raw) if eta_raw is not None and 0 < eta_raw < 8640000 else None,
+                "speed": speed,
+                "size": total if total > 0 else None,
+                "downloaded": int(total * (pct / 100.0)) if total > 0 else None,
+                "dl_state": "downloaded" if ready else (state or "downloading"),
+            }
         return out
 
     def _resolve(self, link) -> tuple[str, str]:
@@ -4228,6 +5819,17 @@ class Blackhole:
         self._session = session or requests.Session()
         #: What reachable() last found out, for the status page.
         self.detail = ""
+        self._added = threading.local()
+
+    #: The GrabRefusal from the last `add` on this thread, or None (usenet mode).
+    @property
+    def last_refusal(self) -> GrabRefusal | None:
+        return getattr(self._added, "refusal", None)
+
+    #: Whether the last `add` on this thread fetched an NZB (usenet mode).
+    @property
+    def last_fetched_nzb(self) -> bool:
+        return getattr(self._added, "fetched", False)
 
     @property
     def protocol(self) -> str:
@@ -4268,6 +5870,8 @@ class Blackhole:
         return True
 
     def add(self, url: str, *, name: str = "") -> bool:
+        self._added.refusal = None
+        self._added.fetched = False
         if not self.configured:
             return False
         stem = _safe_stem(name) or _safe_stem(_basename_of(url)) or "romarr"
@@ -4277,6 +5881,21 @@ class Blackhole:
             if str(url or "").lower().startswith("magnet:"):
                 payload = url.encode("utf-8")
                 destination = folder / f"{stem}{self._config.magnet_extension}"
+            elif self.protocol == "usenet":
+                # The fetch SABnzbd, NZBGet and NZBVortex use: the indexer's
+                # refusal is reported, and only an NZB is written, never an
+                # error page the watching client would fail on.
+                try:
+                    payload = _fetch_nzb_for_upload(self._session, url,
+                                                    timeout=self._config.timeout,
+                                                    client_name="usenet blackhole")
+                except NzbDownloadRefused as refused:
+                    self._added.refusal = refused.refusal
+                    return False
+                if payload is None:
+                    return False
+                self._added.fetched = True
+                destination = folder / f"{stem}{self.extension}"
             else:
                 response = self._session.get(url, timeout=self._config.timeout)
                 response.raise_for_status()
@@ -4315,7 +5934,7 @@ class Blackhole:
         for entry in entries:
             if entry.name.startswith("."):
                 continue
-            if entry.suffix.lower() in _IN_PROGRESS:
+            if entry.suffix.lower() in IN_PROGRESS_SUFFIXES:
                 continue
             try:
                 if entry.stat().st_mtime > cutoff:
@@ -4330,7 +5949,7 @@ class Blackhole:
 
 #: Suffixes every torrent and usenet client uses for a file it is still
 #: writing. Present so a settle window that is too short does not import one.
-_IN_PROGRESS = {".part", ".partial", ".!qb", ".tmp", ".crdownload", ".bts"}
+IN_PROGRESS_SUFFIXES = {".part", ".partial", ".!qb", ".tmp", ".crdownload", ".bts"}
 
 
 def _safe_stem(name: str) -> str:
@@ -4519,6 +6138,33 @@ _LEDGER_LOCKS_GUARD = threading.Lock()
 #: Ledger rows a sweep has taken out to fetch, so an overlapping sweep does
 #: not fetch the same job again while the first is still downloading it.
 _LEDGER_IN_FLIGHT: set[tuple] = set()
+#: The rows being fetched this moment. A sweep takes out several and fetches
+#: them in turn, so a row in flight may still be waiting.
+_LEDGER_FETCHING: set[tuple] = set()
+
+
+def _without_url_secrets(text: str) -> str:
+    """`text` with the login and query string cut from every URL in it.
+
+    A refused connection names only the path ("with url: /file?apikey=..."),
+    so a query is cut after any path, not only after a whole address.
+    """
+    def without_query(word: re.Match) -> str:
+        """The word up to the first "?" after a slash, when a query follows it."""
+        token = word[0]
+        slash = token.find("/")
+        if slash == -1:
+            return token
+        mark = token.find("?", slash + 1)
+        if mark == -1:
+            return token
+        # A quote can be part of the query, so only one that ends the word is kept.
+        ends = len(token.rstrip("'\""))
+        return token[:mark] + token[ends:] if mark + 1 < ends else token
+
+    text = re.sub(r"(?i)(https?://)[^/\s]*@", r"\1", text)
+    # Each word is read once, so a hostile message cannot make this slow.
+    return re.sub(r"\S+", without_query, text)
 
 
 def _ledger_key(row: dict) -> tuple:
@@ -4539,6 +6185,12 @@ class _LedgerClient:
 
     LEDGER = ""
     _LEDGER_LABEL = "download"
+    _told = threading.local()
+
+    @property
+    def unrecorded(self) -> str:
+        """Why the last `add` on this thread could not note its job, or "". Not the release's fault."""
+        return getattr(self._told, "why", "")
 
     def _ledger_path(self) -> Path:
         return Path(self._config.save_path) / self.LEDGER
@@ -4553,13 +6205,8 @@ class _LedgerClient:
             return _LEDGER_LOCKS.setdefault(key, threading.Lock())
 
     def _read(self) -> list[dict]:
-        try:
-            rows = json.loads(self._ledger_path().read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return []
-        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-            raise ValueError("invalid download ledger; preserve and repair it")
-        return rows
+        """Every job. Raises `LedgerUnreadable` rather than report none."""
+        return [r for r in read_ledger(self._ledger_path(), list) if isinstance(r, dict)]
 
     def _write(self, rows: list[dict]) -> bool:
         """Replace the ledger atomically. False (and a warning) if it failed."""
@@ -4578,19 +6225,27 @@ class _LedgerClient:
     def _append_job(self, url: str, row: dict) -> bool:
         """Record a job unless the same URL is already queued or done.
 
-        Returns False when the ledger could not be written, so the grab fails
-        where the operator can see it instead of leaving a queue row with no
-        job behind it (#510).
+        Returns False when the ledger could not be read or written, so the
+        grab fails where the operator can see it instead of leaving a queue row
+        with no job behind it (#510), or a ledger with no other jobs in it.
         """
         with self._ledger_lock():
-            rows = self._read()
+            try:
+                rows = self._read()
+            except LedgerUnreadable as err:
+                self._told.why = f"the job could not be recorded: {err}"
+                log.warning("%s", self._told.why)
+                return False
             if any(r.get("url") == url and r.get("state") in ("pending", "done")
                    for r in rows):
                 # Already queued or already here: the caller got what it asked for.
                 return True
             row.setdefault("id", uuid.uuid4().hex)
             rows.append(row)
-            return self._write(rows)
+            if self._write(rows):
+                return True
+            self._told.why = f"the job could not be recorded: {self.LEDGER} could not be written"
+            return False
 
     def active_downloads(self) -> list[dict]:
         """Jobs still waiting their turn or being fetched, as active downloads.
@@ -4604,6 +6259,44 @@ class _LedgerClient:
         return [{"name": str(r.get("name") or ""), "state": "queued",
                  "worker_active": True, "progress": 0.0}
                 for r in self._read() if r.get("state") == "pending"]
+
+    def _job_per_title(self) -> dict[str, dict]:
+        """The job that speaks for each release title.
+
+        A title grabbed again has several: one still pending speaks for it,
+        otherwise the newest does.
+        """
+        jobs: dict[str, dict] = {}
+        for row in self._read():
+            title = str(row.get("name") or "")
+            if title and (row.get("state") == "pending"
+                          or jobs.get(title, {}).get("state") != "pending"):
+                jobs[title] = row
+        return jobs
+
+    def failed_titles(self) -> dict[str, dict]:
+        """Why each failed release failed (`detail`) and when it was queued (`at`)."""
+        return {title: {"detail": _without_url_secrets(str(row.get("detail") or "")),
+                        "at": str(row.get("at") or "")}
+                for title, row in self._job_per_title().items() if row.get("state") == "failed"}
+
+    def progress(self, *, deadline: float | None = None) -> dict[str, dict]:
+        """Where each job stands, for the queue page; no percentage is known.
+
+        Keyed by release title, the only identity a queue row shares with a
+        job here.
+        """
+        out: dict[str, dict] = {}
+        for title, row in self._job_per_title().items():
+            state = row.get("state")
+            if state == "pending":
+                shown = "downloading" if _ledger_key(row) in _LEDGER_FETCHING else "queuedDL"
+            else:
+                shown = {"done": "downloaded", "failed": "error"}.get(str(state), "unknown")
+            out[title] = {"_romarr_exact_title": True, "dl_state": shown,
+                          "dl_detail": _without_url_secrets(str(row.get("detail") or ""))[:300]
+                          if state == "failed" else ""}
+        return out
 
     def _merge(self, updates: dict[tuple, dict]) -> list[dict]:
         """Apply `updates` to the current ledger by row identity, under the lock."""
@@ -4644,7 +6337,11 @@ class _LedgerClient:
             updates: dict[tuple, dict] = {}
             try:
                 for job in picked:
-                    self._run(job)
+                    _LEDGER_FETCHING.add(_ledger_key(job))
+                    try:
+                        self._run(job)
+                    finally:
+                        _LEDGER_FETCHING.discard(_ledger_key(job))
                     updates[_ledger_key(job)] = {
                         k: job[k] for k in ("state", "detail", "file") if k in job}
             finally:
@@ -4793,6 +6490,7 @@ class SiteDownloader(_LedgerClient):
         here, so an operator finds out at grab time rather than discovering a
         queue row that quietly never moves.
         """
+        self._told.why = ""
         if not self.configured:
             return False
         url = str(url or "")
@@ -5066,273 +6764,6 @@ class HubConfig:
     max_active: int = 1
 
 
-class HubDownloader:
-    """ROM Hub plugins as a download client.
-
-    The lane that makes an enabled plugin part of acquisition instead of a
-    CLI curiosity: search results from the hub protocol carry a `hub://`
-    URL, `add` records the job in a ledger beside the downloads, and the
-    sweep asks the plugin for its gated FetchPlan and streams the files
-    through the Hub's own downloader. From here on the file is like any
-    other finished download: the import sweep matches it to its queue row
-    by name and runs it through DAT verification and naming.
-
-    The Hub's `import` verb uploads straight to the library server, which
-    is exactly the pipeline this lane must NOT take -- ROMarr owns import.
-    So this fetches only, into staging, and lets the normal path do the rest.
-    """
-
-    #: Jobs are labelled with the release title for the same reason the site
-    #: lane labels them: the import sweep matches a finished download to its
-    #: queue row by that title.
-    TAKES_NAME = True
-
-    LEDGER = ".romarr-hub.json"
-
-    protocol = "hub"
-    _locks: dict[str, threading.RLock] = {}
-
-    def __init__(self, config: HubConfig, fetch=None):
-        self._config = config
-        #: Injectable for tests; live use goes through hub.fetch, which owns
-        #: the PluginProcess lifecycle and the sandbox policy.
-        self._fetch = fetch
-
-        self._added = threading.local()
-        self.detail = ""
-        self.path_mappings: list | tuple = ()
-
-    @property
-    def last_job_id(self) -> str:
-        return getattr(self._added, "job_id", "")
-
-    @property
-    def name(self) -> str:
-        return "ROM Hub"
-
-    @property
-    def configured(self) -> bool:
-        return bool(self._config.save_path)
-
-    def reachable(self) -> bool:
-        from . import hub
-        if not self.configured:
-            self.detail = "no download directory set"
-            return False
-        if not hub.available():
-            self.detail = "ROM Hub is not installed in this container"
-            return False
-        try:
-            hub._unsandboxed()
-        except RuntimeError as exc:
-            self.detail = str(exc)
-            return False
-        plugins = hub.searchable_plugins()
-        if not plugins:
-            self.detail = ("ROM Hub is installed but no enabled plugin "
-                           "declares search")
-            return False
-        try:
-            Path(self._config.save_path).mkdir(parents=True, exist_ok=True)
-        except OSError as err:
-            self.detail = f"download directory is not writable: {err.strerror}"
-            return False
-        self.detail = f"{len(plugins)} searchable plugin(s): " \
-                      + ", ".join(plugins)
-        return True
-
-    # -- the ledger (same shape as the site lane's) --------------------------
-
-    def _ledger_path(self) -> Path:
-        return Path(self._config.save_path) / self.LEDGER
-
-    @contextmanager
-    def _transaction(self, kind="ledger"):
-        """Coordinate client reloads and processes sharing a staging path."""
-        path = self._ledger_path().resolve().with_suffix(f".{kind}.lock")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        lock = self._locks.setdefault(str(path), threading.RLock())
-        with lock, path.open("a") as stream:
-            try:
-                import fcntl
-            except ImportError:  # Windows still has the shared thread lock.
-                fcntl = None
-            if fcntl is not None:
-                fcntl.flock(stream, fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                if fcntl is not None:
-                    fcntl.flock(stream, fcntl.LOCK_UN)
-
-    def _read(self) -> list[dict]:
-        try:
-            rows = json.loads(self._ledger_path().read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return []
-        if not isinstance(rows, list):
-            raise ValueError("invalid Hub queue ledger")
-        if any(not isinstance(r, dict) for r in rows):
-            raise ValueError("invalid Hub queue row")
-        return rows
-
-    def _write(self, rows: list[dict]) -> None:
-        import tempfile
-        path = self._ledger_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
-                                             dir=path.parent, delete=False) as stream:
-                temporary = Path(stream.name)
-                json.dump(rows, stream)
-                stream.flush()
-                os.fsync(stream.fileno())
-            temporary.replace(path)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
-
-    def add(self, url: str, *, save_path: str | None = None,
-            name: str = "") -> bool:
-        self._added.job_id = ""
-        if not self.configured:
-            return False
-        try:
-            with self._transaction():
-                return self._add(url, save_path=save_path, name=name)
-        except (OSError, ValueError):
-            log.warning("could not persist the Hub download queue")
-            return False
-
-    def _add(self, url: str, *, save_path: str | None = None,
-            name: str = "") -> bool:
-        """Record a hub job. The plugin fetch happens in the next sweep."""
-        if not self.configured:
-            return False
-        if not str(url or "").startswith("hub://"):
-            log.warning("hub downloader was handed a %s link, not a hub:// one",
-                        str(url).split(":", 1)[0] or "blank")
-            return False
-        from . import hub
-        try:
-            hub.decode_result(url)
-        except ValueError as err:
-            log.warning("refusing an undecodable hub release: %s", err)
-            return False
-        rows = self._read()
-        for row in rows:
-            if row.get("url") != url:
-                continue
-            if row.get("state") == "pending" or (
-                    row.get("state") == "done" and row.get("file") and Path(row["file"]).exists()):
-                self._added.job_id = row.get("id", "")
-                return True
-        # Retry replaces failed/missing attempts. Historical failures must not
-        # poison a new request which shares the same release URL. Each attempt
-        # gets a distinct ID so a failure snapshot taken before this retry
-        # cannot match the retry's queue row after it has been handed off.
-        job_id = "hub:" + secrets.token_hex(16)
-        rows = [row for row in rows if row.get("url") != url]
-        rows.append({
-            "id": job_id, "url": url, "name": name,
-            "save_path": save_path or self._config.save_path,
-            "state": "pending", "detail": "", "file": "",
-            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        })
-        self._write(rows)
-        self._added.job_id = job_id
-        return True
-
-    def completed(self) -> list[dict]:
-        """Fetch pending jobs without holding the ledger lock over network I/O."""
-        if not self.configured:
-            return []
-        with self._transaction("fetch"):
-            with self._transaction():
-                pending = [dict(row) for row in self._read()
-                           if row.get("state") == "pending"][:max(1, self._config.max_active)]
-            for row in pending:
-                self._run(row)
-                with self._transaction():
-                    rows = self._read()
-                    for current in rows:
-                        if current.get("id") == row.get("id") and current.get("state") == "pending":
-                            current.update(row)
-                    self._write(rows)
-        with self._transaction():
-            rows = self._read()
-        out = []
-        for row in rows:
-            if row.get("state") != "done" or not row.get("file"):
-                continue
-            path = Path(row["file"])
-            if not path.exists():
-                continue
-            out.append({
-                "id": row.get("id", ""),
-                "name": row.get("name") or path.name,
-                "content_path": str(path),
-                "save_path": str(path.parent),
-                "state": "done",
-            })
-        return out
-
-    def _run(self, row: dict) -> None:
-        """Fetch one hub job through its plugin, recording why if it failed."""
-        from . import hub
-        try:
-            result = hub.decode_result(row.get("url", ""))
-        except ValueError as err:
-            row.update(state="failed", detail=str(err))
-            return
-        root = Path(row.get("save_path") or self._config.save_path).resolve()
-        target = root / hashlib.sha256(row["url"].encode()).hexdigest()
-        if not target.resolve().is_relative_to(root):
-            row.update(state="failed", detail="staging directory escapes download root")
-            return
-        try:
-            if self._fetch is not None:
-                outcome = self._fetch(result, target)
-            else:
-                outcome = hub.fetch(result, target)
-        except Exception as err:  # pragma: no cover -- hub.fetch catches
-            outcome = {"ok": False, "error": f"plugin fetch failed ({type(err).__name__})",
-                       "files": []}
-        if not outcome.get("ok") or not outcome.get("files"):
-            row.update(state="failed",
-                       detail=str(outcome.get("error") or "no files fetched"))
-            return
-        # A multi-file plan (a disc set) is reported by its directory, which
-        # is what the import sweep already understands from qBittorrent; a
-        # single file is reported by the file itself.
-        files = [Path(f).resolve() for f in outcome["files"]]
-        if any(not f.is_relative_to(target.resolve()) or not f.is_file() for f in files):
-            row.update(state="failed", detail="plugin output is outside its job or missing")
-            return
-        row.update(state="done", detail="",
-                   file=str(Path(files[0]) if len(files) == 1
-                            else target))
-
-    def failed(self) -> list[dict]:
-        """Expose failed fetches so Activity does not stay grabbed forever."""
-        with self._transaction():
-            return [{"id": row.get("id", ""), "name": row.get("name", ""),
-                     "detail": row.get("detail", "plugin fetch failed")}
-                    for row in self._read() if row.get("state") == "failed"]
-
-
-@dataclass
-class HubConfig:
-    """Configuration for the ROM Hub download lane."""
-    save_path: str
-    base_url: str = ""          # carried for the status row like every client
-    #: How many plugin fetches to run per sweep. One, for the same reason the
-    #: site lane runs one: a plugin fetch is a subprocess talking to a network
-    #: the operator allowlisted, not a firehose.
-    max_active: int = 1
-
-
 class HubDownloader(_LedgerClient):
     """ROM Hub plugins as a download client.
 
@@ -5401,6 +6832,7 @@ class HubDownloader(_LedgerClient):
     def add(self, url: str, *, save_path: str | None = None,
             name: str = "") -> bool:
         """Record a hub job. The plugin fetch happens in the next sweep."""
+        self._told.why = ""
         if not self.configured:
             return False
         if not str(url or "").startswith("hub://"):
@@ -5563,6 +6995,8 @@ def match_queue_item(queue, download: dict, *,
 
     def client_matches(item) -> bool:
         """Return True when `item` is compatible with the reporting client and protocol."""
+        if getattr(item, "collection_ownership_superseded", False):
+            return False
         release_id = str(getattr(item, "release_id", "") or "")
         download_id = str(getattr(item, "download_id", "") or "")
         download_client = str(getattr(item, "download_client", "") or "").strip()
@@ -6043,6 +7477,10 @@ CLIENT_TYPES = {
         "fields": _COMMON + [
             FIELD("api_key", "API Key", "secret"),
             FIELD("category", "Category", default="romarr"),
+            FIELD("remove_completed", "Remove Completed", "bool", False,
+                  help="After a fully successful import, delete the download's "
+                       "own folder and take the job out of SABnzbd's history. "
+                       "ROMarr needs write access to the download folder."),
         ] + _PATH_MAPPING_FIELDS,
     },
     "nzbget": {
@@ -6209,7 +7647,10 @@ CLIENT_TYPES = {
                   help="Usenet news server hostname (e.g. news.example.com)."),
             FIELD("port", "NNTP Port", "int", 563),
             FIELD("use_ssl", "Use SSL / TLS", "bool", True),
-            FIELD("verify_tls", "Verify TLS Certificate", "bool", True),
+            FIELD("verify_tls", "Verify TLS Certificate", "bool", True,
+                  help="Required for TLS connections. For a private certificate authority, set the trusted CA file."),
+            FIELD("tls_ca_file", "Trusted TLS CA File", default="",
+                  help="Optional PEM CA certificate path on the ROMarr server; the server hostname must match its certificate."),
             FIELD("username", "Username"),
             FIELD("password", "Password", "secret"),
             FIELD("connections", "Connections", "int", 8,
@@ -6360,7 +7801,8 @@ def build_client(cfg: dict, *, data_dir: str = ""):
             verify_tls=bool(cfg.get("verify_tls", False))))
     elif kind == "sabnzbd":
         client = SABnzbd(SabConfig(
-            base_url=url, api_key=cfg.get("api_key", ""), category=category))
+            base_url=url, api_key=cfg.get("api_key", ""), category=category,
+            remove_completed=_checkbox(cfg.get("remove_completed"), False)))
     elif kind == "nzbget":
         client = NZBGet(NzbgetConfig(
             base_url=url, username=cfg.get("username", ""),
@@ -6420,6 +7862,7 @@ def build_client(cfg: dict, *, data_dir: str = ""):
             port=int(raw_port) if raw_port not in (None, "") else (563 if use_ssl else 119),
             use_ssl=use_ssl,
             verify_tls=bool(cfg.get("verify_tls", True)),
+            tls_ca_file=cfg.get("tls_ca_file", ""),
             username=cfg.get("username", ""),
             password=cfg.get("password", ""),
             connections=int(raw_conns) if raw_conns not in (None, "") else 8,
@@ -6440,9 +7883,17 @@ def build_client(cfg: dict, *, data_dir: str = ""):
     return client
 
 
+def _all_client_specs() -> dict:
+    """Return every known client schema (including gated ones) for secret redaction/merging."""
+    specs = dict(_CORE_CLIENT_TYPES)
+    specs.update(_KNOWN_MODULE_SPECS)
+    specs.update(CLIENT_TYPES)
+    return specs
+
+
 def redact(cfg: dict) -> dict:
     """A client configuration safe to send to a browser."""
-    secrets = {f["name"] for spec in CLIENT_TYPES.values()
+    secrets = {f["name"] for spec in _all_client_specs().values()
                for f in spec.get("fields", []) if f["type"] == "secret"}
     return {
         k: (SECRET_PLACEHOLDER if k in secrets and v else v)
@@ -6459,7 +7910,7 @@ def merge_secrets(new: dict, old: dict | None) -> dict:
     """
     if not old:
         return new
-    spec = CLIENT_TYPES.get(str(new.get("type") or "").lower(), {})
+    spec = _all_client_specs().get(str(new.get("type") or "").lower(), {})
     for field in spec.get("fields", []):
         if field["type"] != "secret":
             continue
@@ -6506,22 +7957,116 @@ def _torrent_rows_progress(rows: list[dict], state_fn) -> dict[str, dict]:
             for row in rows}
 
 
+def _remote_join(directory: str, leaf: str) -> str:
+    """Join a folder on a download client's host with one more component.
+
+    The folder belongs to the machine the client runs on, which need not be
+    the one ROMarr runs on, so neither os.path nor pathlib can be asked which
+    separator it uses. A path written with backslashes and no forward slashes
+    is a Windows one; anything else is joined with "/".
+    """
+    raw = str(directory or "")
+    separator = "\\" if ("\\" in raw and "/" not in raw) else "/"
+    base = raw.rstrip("/\\")
+    if not base:
+        return (raw[:1] + leaf) if raw else leaf
+    return base + separator + leaf
+
+
+def _remote_absolute(path: str) -> bool:
+    """Absolute on either OS: /x, \\x or C:\\x."""
+    return path.startswith(("/", "\\")) or bool(re.match(r"^[A-Za-z]:[\\/]", path))
+
+
+def _remote_path_ok(path) -> bool:
+    """An absolute path with no `..` and no NUL, on either OS.
+
+    A client's reported folder is handed to the importer as a place to read
+    from. A relative or climbing path there is a bug or a lie, and either way
+    not somewhere to go looking.
+    """
+    if not isinstance(path, str) or not path or "\x00" in path:
+        return False
+    if ".." in path.replace("\\", "/").split("/"):
+        return False
+    return _remote_absolute(path)
+
+
+def _checkbox(value, default: bool) -> bool:
+    """A stored checkbox, whether it was saved as a bool or as text."""
+    if value is None or value == "":
+        return default
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
+
+def _count(value) -> int:
+    """A non-negative int from whatever a client sent (-1 means unknown)."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(number, 0)
+
+
+_SERVICE_LINK = re.compile(r"(?:https?|ftp)://\S+", re.I)
+
+
+def _service_text(text) -> str:
+    """Text from a client made safe to show: links cut, length bounded.
+
+    A hoster link can carry a session or premium token, so none is shown or
+    logged.
+    """
+    return _SERVICE_LINK.sub("<link>", str(text or "")).strip()[:200]
+
+
 # --------------------------------------------------- clients in own modules --
 #
-# Newer clients live in their own `dl_<kind>.py` module, each exporting its
-# CLIENT_TYPES rows and a `build(cfg, data_dir=...)`. They are imported here,
-# after everything they import from this module exists, so `CLIENT_TYPES`,
-# `build_client`, `redact` and `merge_secrets` see them like any other row.
-from . import (  # noqa: E402
-    dl_easydebrid, dl_highway, dl_megadebrid, dl_qnap, dl_rqbit, dl_tribler,
-)
-
+# Modular download client adapters live in `dl_<kind>.py` (shipped in the
+# `rom-hub-downloaders` ROM Hub plugin, with optional in-tree fallback on
+# non-App-Store builds). `refresh_client_modules()` registers any installed
+# plugin adapters dynamically so installing `rom-hub-downloaders` unlocks
+# all modular clients without a restart.
 _MODULE_BUILDERS: dict = {}
-for _module in (dl_tribler, dl_rqbit, dl_qnap,
-                dl_easydebrid, dl_highway, dl_megadebrid):
-    for _kind, _spec in _module.CLIENT_TYPES.items():
-        if _kind in CLIENT_TYPES:
-            raise RuntimeError(f"download client kind {_kind!r} is defined twice")
+_CORE_CLIENT_TYPES: dict = dict(CLIENT_TYPES)
+_KNOWN_MODULE_SPECS: dict = {}
+
+
+def refresh_client_modules(*, env=None) -> list[str]:
+    """Load/reload download client adapters according to plugin policy and remove stale ones."""
+    from . import downloader_plugins
+
+    allowed_core = downloader_plugins.allowed_core_client_kinds(env=env)
+    # Restore or gate core client specs depending on App Store / plugin-only policy.
+    for _kind, _spec in _CORE_CLIENT_TYPES.items():
+        if allowed_core is None or _kind in allowed_core:
+            CLIENT_TYPES[_kind] = _spec
+        else:
+            CLIENT_TYPES.pop(_kind, None)
+
+    loaded_kinds: list[str] = []
+    next_builders: dict = {}
+    next_specs: dict = {}
+    for _module in downloader_plugins.load_client_modules(env=env):
+        for _kind, _spec in _module.CLIENT_TYPES.items():
+            _KNOWN_MODULE_SPECS[_kind] = _spec
+            if _kind in _CORE_CLIENT_TYPES and _kind not in _MODULE_BUILDERS:
+                raise RuntimeError(f"download client kind {_kind!r} is defined twice")
+            if allowed_core is not None and _kind not in allowed_core:
+                continue
+            next_specs[_kind] = _spec
+            next_builders[_kind] = _module.build
+            loaded_kinds.append(_kind)
+    for stale_kind in list(_MODULE_BUILDERS.keys()):
+        if stale_kind not in next_builders:
+            CLIENT_TYPES.pop(stale_kind, None)
+            _MODULE_BUILDERS.pop(stale_kind, None)
+    for _kind, _spec in next_specs.items():
         CLIENT_TYPES[_kind] = _spec
-        _MODULE_BUILDERS[_kind] = _module.build
-del _module, _kind, _spec
+        _MODULE_BUILDERS[_kind] = next_builders[_kind]
+    return loaded_kinds
+
+
+refresh_client_modules()

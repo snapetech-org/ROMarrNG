@@ -46,16 +46,22 @@ def test_every_catalog_key_is_text_the_ui_shows():
     source = coverage.interface_source(Path(romarr.ui.__file__).parent)
     # Capability names are rendered from the directory data.
     capability_names = {row["name"] for row in romarr.capabilities.builtin_features()}
+    english = json.loads((i18n.LOCALE_DIR / "en.json").read_text(encoding="utf-8"))
+    english_keys = {key for key in english if not key.startswith("_")}
     for path in i18n.LOCALE_DIR.glob("*.json"):
         data = json.loads(path.read_text(encoding="utf-8"))
         for key, value in data.items():
             if key.startswith("_"):
                 continue
             assert isinstance(value, str) and value.strip(), (path.name, key)
-            assert (key in capability_names or key in romarr.ui.UI_SOURCE_TO_ID
-                    or coverage.normalise_text(key) in source), (
-                f"{path.name}: {key!r} is not in the UI"
-            )
+            assert key in english_keys, f"{path.name}: {key!r} is not in en.json"
+    # Every locale shares English source keys, so check the UI once per unique
+    # source instead of repeating the full source scan for every language.
+    for key in english_keys:
+        assert (key in capability_names or key in romarr.ui.UI_SOURCE_TO_ID
+                or coverage.normalise_text(key) in source), (
+            f"en.json: {key!r} is not in the UI"
+        )
 
 
 def test_english_has_no_strings_and_unknown_languages_fall_back():

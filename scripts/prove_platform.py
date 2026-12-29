@@ -133,7 +133,7 @@ class Server:
         if auth:
             request.add_header("X-Api-Key", KEY)
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310
+            with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- self.base is created from a free loopback port by this test server
                 raw = reply.read()
                 status = reply.status
         except urllib.error.HTTPError as err:

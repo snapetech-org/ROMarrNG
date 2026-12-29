@@ -275,6 +275,13 @@ def _proof_module():
     return module
 
 
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://romarr.example", "https://user:pw@romarr.example"])
+def test_proof_api_rejects_non_http_or_credentialed_server_urls(url):
+    proof = _proof_module()
+    with pytest.raises(ValueError, match=r"valid HTTP\(S\) server URL"):
+        proof.Api(url)
+
+
 def test_a_search_without_a_platform_asks_the_hydra_source_too(tmp_path):
     proof = _proof_module()
     source, src_httpd = proof.serve_fixture()
@@ -324,3 +331,19 @@ def test_the_proof_script_checks_saves_searches_grabs_and_imports(tmp_path, monk
     assert "direct link went to Direct HTTP" in steps["routed to the promised client"]["detail"]
     imported = list(library.rglob("*.gbc"))
     assert [p.parent.name for p in imported] == ["gbc"]
+
+
+def test_parse_source_uses_document_name_when_indexer_is_generic_default():
+    from romarr.hydra import parse_source
+
+    doc = {
+        "name": "FitGirl Repacks",
+        "downloads": [
+            {"title": "Chrono Trigger (USA)", "uris": ["https://files.example/chrono.zip"], "fileSize": "4 MB"},
+        ],
+    }
+    default_named = parse_source(doc, indexer="Hydra source")
+    assert [r.indexer for r in default_named] == ["FitGirl Repacks"]
+
+    custom_named = parse_source(doc, indexer="My Custom Label")
+    assert [r.indexer for r in custom_named] == ["My Custom Label"]

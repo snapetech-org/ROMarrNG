@@ -30,9 +30,14 @@ from romarr import hub
 def _ensure_fake_sdk():
     try:
         import rom_hub  # noqa: F401
-        return                      # the real SDK is here; use it
     except ImportError:
         pass
+    else:
+        # The SDK dispatcher captures PluginProcess at import time. Load it
+        # before _wire patches the broker, so later real-plugin tests do not
+        # inherit a dispatcher bound to this module's fake process.
+        import rom_hub.dispatcher  # noqa: F401
+        return
     root = types.ModuleType("rom_hub")
     registry = types.ModuleType("rom_hub.registry")
     registry.Registry = object          # replaced per-test
@@ -136,7 +141,20 @@ def _wire(monkeypatch, declares_torrent=True, proc=None):
 
     import rom_hub.registry as registry_mod
     monkeypatch.setattr(registry_mod, "Registry", _Reg)
+    # rom_hub.dispatcher binds PluginProcess when it is first imported. If
+    # that first import happened while the fake below is in place, every
+    # later search in the same pytest process would get the fake (it broke
+    # test_ia_plugin when the two shared a CI batch), so bind the real one
+    # before patching.
+    try:
+        import rom_hub.dispatcher  # noqa: F401
+    except ImportError:
+        pass                       # the stand-in SDK has no dispatcher
     import rom_hub.broker.host as host_mod
+    # rom_hub.dispatcher binds PluginProcess when it is first imported. Import
+    # it before the patch, or a first import during this test keeps the fake
+    # for every later test in the same process.
+    import rom_hub.dispatcher  # noqa: F401
     monkeypatch.setattr(host_mod, "PluginProcess",
                         lambda **kw: proc or _FakeProc())
     import rom_hub.broker.fetcher as fetcher_mod

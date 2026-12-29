@@ -46,7 +46,7 @@ def _atomic_json(path: Path, data: dict) -> None:
 
 def raw_sha1(path: Path) -> str:
     """Hash every byte, including copier headers ignored by DAT matching."""
-    digest = hashlib.sha1(usedforsecurity=False)
+    digest = hashlib.sha1(usedforsecurity=False)  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- legacy quarantine journals store SHA-1 content fingerprints; this is not authentication
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)

@@ -60,6 +60,7 @@ import ssl
 import time
 import urllib.parse
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import requests
 
@@ -1994,11 +1995,14 @@ class MoonlightHost:
                  socket_path: str = "", api_url: str = "",
                  desktop_url: str = "", tls_ca_file: str = "",
                  tls_fingerprint: str = "", allow_insecure_tls: bool = False,
-                 timeout: float = MOONLIGHT_TIMEOUT):
+                 sunshine_cert_file: str = "",
+                 wolf_pin_base_url: str = "", timeout: float = MOONLIGHT_TIMEOUT):
         self.host, self.port = _split_host(host, MOONLIGHT_HTTP_PORT)
         self.kind = kind if kind in MOONLIGHT_KINDS else WOLF
         self.username = username
         self.password = password
+        self.sunshine_cert_file = sunshine_cert_file.strip()
+        self.wolf_pin_base_url = _secure_pairing_origin(wolf_pin_base_url)
         #: Wolf only. The UNIX socket its API listens on -- `WOLF_SOCKET_PATH`
         #: in Wolf's own environment, `/var/run/wolf/wolf.sock` by convention.
         self.socket_path = socket_path
@@ -2101,7 +2105,7 @@ class MoonlightHost:
 
     def _probe(self) -> None:
         """`GET /serverinfo`, the one call that needs nothing."""
-        url = f"http://{self.host}:{self.port}{SERVERINFO_PATH}"
+        url = urllib.parse.urlunsplit(("http", f"{self.host}:{self.port}", SERVERINFO_PATH, "", ""))
         try:
             # Moonlight requires its uncredentialed /serverinfo probe on the
             # documented plain-HTTP port; this sends no secret or user data.
@@ -2202,12 +2206,10 @@ class MoonlightHost:
             out.append({
                 "pair_secret": secret,
                 "client_ip": str(req.get("client_ip") or ""),
-                # The page Wolf logs at startup, reconstructed rather than
-                # fished out of container logs. Wolf serves it on the plain
-                # HTTP port and puts the secret in the fragment, which is why
-                # it can be rebuilt from the secret alone.
-                "pin_url": (f"http://{self.host}:{self.port}/pin/#{secret}"
-                            if secret else ""),
+                # Wolf serves its native page over HTTP. Only advertise an
+                # explicitly configured HTTPS proxy; PIN relay here still works.
+                "pin_url": (f"{self.wolf_pin_base_url}/pin/#{urllib.parse.quote(secret, safe='')}"
+                            if secret and self.wolf_pin_base_url else ""),
             })
         return MoonlightPairing(pending=out)
 
@@ -2377,11 +2379,9 @@ class MoonlightHost:
     def _sunshine_call(self, method: str, path: str, payload) -> dict:
         """Sunshine's admin API: HTTPS on 47990 with authenticated TLS.
 
-        Operators can trust a CA they control or pin Sunshine's certificate
-        fingerprint. Its default self-signed certificate is not trusted
-        automatically. Insecure TLS remains a deliberate compatibility escape
-        hatch, because it sends the Sunshine admin password to an unverified
-        peer.
+        Authenticate the host before sending the credential, using either
+        standard hostname and CA validation or the exact operator-provided
+        public certificate. Never retry with unverified TLS.
 
         CSRF is not in the way, and that is by Sunshine's design rather than
         by luck: `validate_csrf_token` in `confighttp.cpp` returns true
@@ -2393,8 +2393,7 @@ class MoonlightHost:
             raise _NoWayIn(
                 "Sunshine's API needs its admin username and password; set "
                 "MOONLIGHT_USER and MOONLIGHT_PASS")
-        url = (f"https://{self.host}:{SUNSHINE_WEB_PORT}"
-               f"{SUNSHINE_API_PREFIX}{path}")
+        url_path = f"{SUNSHINE_API_PREFIX}{path}"
         token = base64.b64encode(
             f"{self.username}:{self.password}".encode()).decode()
         headers = {"Authorization": f"Basic {token}"}
@@ -2405,10 +2404,10 @@ class MoonlightHost:
             # without this, before authentication is even considered.
             headers["Content-Type"] = "application/json"
         if not (self.tls_ca_file or self.tls_fingerprint
-                or self.allow_insecure_tls):
+                or self.allow_insecure_tls or self.sunshine_cert_file):
             raise _NoWayIn(
                 "Sunshine TLS identity is not configured; set "
-                "MOONLIGHT_TLS_CA_FILE or MOONLIGHT_TLS_FINGERPRINT. "
+                "MOONLIGHT_TLS_CA_FILE, MOONLIGHT_TLS_FINGERPRINT, or MOONLIGHT_CERT_FILE. "
                 "For a trusted LAN only, explicitly set "
                 "MOONLIGHT_ALLOW_INSECURE_TLS=1.")
         if self.allow_insecure_tls and not (
@@ -2417,6 +2416,12 @@ class MoonlightHost:
             log.warning("Sunshine TLS certificate verification is disabled by "
                         "MOONLIGHT_ALLOW_INSECURE_TLS")
             self._warned_insecure_tls = True
+        if self.sunshine_cert_file and not (
+            self.tls_ca_file or self.tls_fingerprint or self.allow_insecure_tls
+        ):
+            return _sunshine_cert_json_request(
+                self.host, SUNSHINE_WEB_PORT, url_path, method, body, headers,
+                self.timeout, self.sunshine_cert_file)
         return _sunshine_json_request(
             self.host, SUNSHINE_WEB_PORT, f"{SUNSHINE_API_PREFIX}{path}",
             method, body, headers, self.timeout,
@@ -2452,6 +2457,23 @@ class _UnixHTTPConnection(http.client.HTTPConnection):
         sock.settimeout(self.timeout)
         sock.connect(self.socket_path)
         self.sock = sock
+
+
+def _secure_pairing_origin(value: str) -> str:
+    """Only expose Wolf's browser pairing page via an explicit HTTPS origin."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        if (parsed.scheme == "https" and parsed.hostname and parsed.port != 0
+                and parsed.username is None and parsed.password is None
+                and parsed.path in ("", "/") and not parsed.query and not parsed.fragment):
+            return value.rstrip("/")
+    except ValueError:
+        pass
+    log.warning("WOLF_PIN_BASE_URL must be an HTTPS origin; pairing link disabled")
+    return ""
 
 
 def _json_request(url: str, method: str, body, headers: dict,
@@ -2524,9 +2546,47 @@ def _sunshine_json_request(
         raw = response.read((1 << 20) + 1).decode("utf-8", "replace")
         if len(raw.encode("utf-8")) > 1 << 20:
             raise RuntimeError("Sunshine response exceeded 1 MiB")
+        if response.status in (401, 403):
+            raise _NoWayIn(f"HTTP {response.status}: the credential was refused")
         if response.status >= 400:
             raise RuntimeError(_error_sentence(response.status, raw[:400]))
         return json.loads(raw) if raw.strip() else {}
+    finally:
+        connection.close()
+
+
+def _sunshine_cert_json_request(host: str, port: int, path: str, method: str,
+                                body, headers: dict, timeout: float,
+                                certificate_file: str) -> dict:
+    """Send credentials only after validating the exact configured PEM leaf."""
+    try:
+        pem = Path(certificate_file).read_text(encoding="ascii").strip()
+        if pem.count("-----BEGIN CERTIFICATE-----") != 1:
+            raise _NoWayIn("MOONLIGHT_CERT_FILE must contain one public PEM certificate")
+        expected = ssl.PEM_cert_to_DER_cert(pem)
+        context = ssl.create_default_context()
+        context.load_verify_locations(cadata=pem)
+        context.check_hostname = False
+    except (OSError, UnicodeError, ValueError, ssl.SSLError) as exc:
+        raise _NoWayIn("could not load MOONLIGHT_CERT_FILE") from exc
+    # The context trusts only the configured public certificate and the peer leaf is pinned below.
+    connection = http.client.HTTPSConnection(host, port, timeout=timeout, context=context)  # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected
+    try:
+        connection.connect()
+        if connection.sock.getpeercert(binary_form=True) != expected:
+            raise _NoWayIn("Sunshine certificate does not match MOONLIGHT_CERT_FILE")
+        connection.request(method, path, body=body, headers=headers)
+        response = connection.getresponse()
+        raw = response.read((1 << 20) + 1).decode("utf-8", "replace")
+        if len(raw.encode("utf-8")) > 1 << 20:
+            raise RuntimeError("Sunshine response exceeded 1 MiB")
+        if response.status in (401, 403):
+            raise _NoWayIn(f"HTTP {response.status}: the credential was refused")
+        if response.status >= 400:
+            raise RuntimeError(_error_sentence(response.status, raw[:400]))
+        return json.loads(raw) if raw.strip() else {}
+    except ssl.SSLCertVerificationError as exc:
+        raise _NoWayIn("Sunshine TLS verification failed") from exc
     finally:
         connection.close()
 

@@ -302,7 +302,7 @@ def _password_grant(base: str, config, scope: str) -> tuple[str | None, bool]:
         return None, False
     if not response.ok:
         # Never log the body: a refused grant can echo the credentials back.
-        log.warning("romm refused a token for %s (status %s)", scope, response.status_code)
+        log.warning("romm refused a token for %s (status %s)", scope, response.status_code)  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure -- scope is an internal label; the refused token and response body are not logged
         return None, 400 <= response.status_code < 500 and response.status_code != 429
     try:
         token = response.json().get("access_token")

@@ -9,6 +9,8 @@ Configuration and the bounded acquisition ledger stay in one JSON file.
 Per-game metadata lives in a sibling SQLite file because it can grow with a
 large ROM library and must not rewrite or return the whole configuration for
 each cover. Both files are local and need no database service.
+With `ROMARR_DATABASE_URL`, the state can instead live in database tables;
+the JSON file remains the default and requires no database service.
 
 Writes are atomic -- written to a sibling temp file and renamed -- because the
 alternative is that a crash mid-write leaves a truncated JSON file and the
@@ -17,6 +19,7 @@ service will not start again.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 
 import copy
@@ -29,7 +32,8 @@ import stat
 import sqlite3
 import tempfile
 import threading
-
+import unicodedata
+import uuid
 from .durable import write_json
 from .settings_security import validate_settings, preserve_masked
 from .state_crypto import StateCryptoError
@@ -37,9 +41,9 @@ from .durable import DurabilityError
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields, is_dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
-from .platforms import by_slug
+from .platforms import by_slug, resolve
 
 log = logging.getLogger(__name__)
 
@@ -80,9 +84,28 @@ class StateUnreadable(RuntimeError):
     """
 
 
+class StateWriteUncertain(DurabilityError):
+    """A replacement is visible, but its crash durability could not be confirmed."""
+
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def title_key(value: Any) -> str:
+    """Compare titles across punctuation and Latin accents, never across scripts.
+
+    Pokémon and Pokemon are one game; ガ and カ are different words, so
+    only Latin letters lose their combining marks. The history table is
+    searched by this: a change here needs a schema step that fills it again.
+    """
+    folded = []
+    for char in unicodedata.normalize("NFKC", str(value or "")).casefold():
+        if char.isascii() or not unicodedata.name(char, "").startswith("LATIN"):
+            folded.append(char)
+        else:
+            folded.append(unicodedata.normalize("NFKD", char)[0])
+    return "".join(c for c in folded if c.isalnum())
 
 
 def _rows(raw: Any, cls: type) -> list:
@@ -115,6 +138,10 @@ class Event:
     library: str = ""
     at: str = field(default_factory=now_iso)
     patch: dict = field(default_factory=dict)
+
+    # Its row in the history table, once it has one (state_tables.py).
+    row_id: ClassVar[int] = 0
+    row_saved: ClassVar[bool] = False
 
 
 @dataclass
@@ -173,6 +200,8 @@ class QueueItem:
     # not, and blocklisting a release because the operator has not set up a
     # client yet would punish the release for somebody else's mistake.
     release_fault: bool = False
+    # The download itself completed; what it holds is of no use here.
+    download_complete: bool = False
     # Set once this row's release has been blocklisted, so the sweep that
     # retires dead downloads never does it twice.
     blocklisted: bool = False
@@ -199,6 +228,10 @@ class QueueItem:
     # The one collection file a client said is missing, kept on the row so
     # retiring it after a restart still blocks only that file.
     failure_scope: str = ""
+    # The platform a finished download held no ROM for. A DS game grabbed for
+    # a GBA request is a good release of the wrong game, so it is blocked for
+    # the platform that refused it and stays available to the other.
+    failure_platform: str = ""
     retained_torrent_hash: str = ""
     import_preview: dict = field(default_factory=dict)
     import_intent: dict = field(default_factory=dict)
@@ -210,10 +243,34 @@ class QueueItem:
     # from the later of this and `at`, so a torrent that sat in the queue
     # past the timeout still gets the whole timeout to start once it leaves.
     waited_at: str = ""
+    # The first negative liveness observation in a continuous collection stall.
+    collection_stall_since: float = 0.0
+    # A verified fresh add replaced the torrent instance this row once owned.
+    collection_ownership_superseded: bool = False
     # When this row finished importing, so finished rows can be cleared from
     # the queue after a set time (#548). Empty on rows imported before this
     # field existed; those age from `at`.
     imported_at: str = ""
+    # What the Queue page and the API name this row by. A position is not a
+    # name: a sweep that drops an earlier row moves every later one. Rows
+    # stored before this field existed are given one when they are loaded.
+    # Not part of what makes two rows equal.
+    id: str = field(default="", compare=False)
+
+    def __post_init__(self) -> None:
+        self.id = str(self.id or "") or uuid.uuid4().hex
+
+    def import_again(self) -> None:
+        """Hand the row back to the import sweep, without the last answer.
+
+        That the download held no ROM for the platform is what one attempt
+        found. The next one decides again, and may fail for a reason that is
+        not the release's.
+        """
+        self.state = "grabbed"
+        if self.failure_platform:
+            self.release_fault = self.download_complete = False
+            self.failure_platform = ""
 
 
 @dataclass
@@ -241,6 +298,8 @@ class SeerrRequest:
     # {"kind": "patch", "projectId", "versionId", "keepOriginal", "state":
     # pending|preparing|prepared|failed, "output", "errorCode", "error"}.
     selection: dict = field(default_factory=dict)
+    waiting_for_backoff: dict = field(default_factory=dict)
+    rows_before_handoff: list[list[str]] = field(default_factory=list)
 
 
 _UPDATE_TOGGLES = ("update_check", "auto_update", "auto_update_plugins")
@@ -581,11 +640,28 @@ class SwitchCompressionJob:
     library_id: str = ""
 
 
+def _with_queue_ids(raw: Any) -> Any:
+    """Stored queue rows, each with an id.
+
+    One written before rows had ids gets the same id every time the same file
+    is read, so it holds across a restart without writing at start-up.
+    """
+    if not isinstance(raw, list):
+        return raw
+    return [{**row, "id": uuid.uuid5(uuid.NAMESPACE_OID, json.dumps(
+                [at, *(str(row.get(k)) for k in ("game", "platform", "release", "at"))])).hex}
+            if isinstance(row, dict) and not row.get("id") else row
+            for at, row in enumerate(raw)]
+
+
 class Store:
     """Everything ROMarr remembers."""
 
     # Past this the history file grows without bound and nobody reads the tail.
     MAX_EVENTS = 2000
+    # The most events one read returns where the state is in tables, which
+    # keep all of them.
+    HISTORY_LIMIT = 10_000
 
     # The queue is live state, not a log: rows leave it when they import or
     # are cleared. The cap defaults to 500 and is configurable via settings
@@ -713,6 +789,26 @@ class Store:
         self.seerr_requests: list[SeerrRequest] = []
         self.operation_results: dict[str, dict] = {}
         self._switch_compression: dict[str, SwitchCompressionJob] = {}
+        # Each indexer's backoff (romarr.indexer_status), kept so a restart
+        # does not send the next grab straight back to an indexer that asked
+        # ROMarr to wait. Not a setting: never shown or changed through the
+        # config API.
+        self.indexer_backoff: dict[str, Any] = {}
+        # Another ROMarr has claimed the database since: nothing is saved.
+        self.taken_over = False
+        # The last save has been made. One after it also writes what an older
+        # version would read, or that would lack the change.
+        self._stopping = False
+        # In a database the state is in tables, unless it is encrypted: that
+        # seals it as one document.
+        self.tables = None
+        if self.database is not None and self.state_crypto is None:
+            from .state_tables import StateTables
+            if self._reads(self.database.holds_any_text):
+                self.tables = StateTables(self.database)
+            else:
+                log.warning("The state database does not use UTF-8, so the state stays one document "
+                            "there. Create it with ENCODING 'UTF8' to have it in tables.")
         self.load()
         self._saved_settings = copy.deepcopy(self.settings)
         self.metadata_path = self.path.with_name(self.path.stem + "-metadata.sqlite3")
@@ -734,10 +830,14 @@ class Store:
     # -- persistence -------------------------------------------------------
 
     def _database_text(self) -> str | None:
+        return self._reads(self.database.read)
+
+    @staticmethod
+    def _reads(read):
         """Read the database without adopting defaults on a connection error."""
         from .state_db import DatabaseUnavailable
         try:
-            return self.database.read()
+            return read()
         except DatabaseUnavailable:
             raise
         except Exception as err:  # noqa: BLE001 - drivers share no base class
@@ -745,6 +845,54 @@ class Store:
                 f"the state database could not be read ({type(err).__name__}); "
                 "starting from defaults would overwrite it. Fix the database "
                 "connection and start ROMarr again.") from None
+
+    def _claim_database(self, text: str | None, *, seed: bool) -> bool:
+        """Take over as the instance that writes here, now `text` is known good.
+
+        Never sooner: an instance that cannot read the state (a wrong key, a
+        damaged document) must not stop the one that is using it. With `seed`,
+        `text` came from the state file and fills a database that holds
+        nothing: here as the document, with tables in `copy_in`. False when
+        the previous owner saved after `text` was read.
+        """
+        if self.tables is not None and seed:
+            text = seed = None
+        try:
+            stored = self.database.claim(text if seed else None)
+        except Exception as err:  # noqa: BLE001 - drivers share no base class
+            raise StateUnreadable(
+                f"the state database could not be claimed ({type(err).__name__}). "
+                "Check that its user may write to it and start ROMarr again.") from None
+        return stored == text
+
+    def _note_taken_over(self) -> None:
+        """Remember, and say once, that another ROMarr owns the database."""
+        if not self.taken_over:
+            from .state_db import describe
+            log.error("Another ROMarr started with the same state database, %s. This one no longer "
+                      "saves anything and has stopped its scheduled work. Stop one of them, or give "
+                      "each its own database.", describe(self.database.url))
+        self.taken_over = True
+
+    def replaced(self) -> bool:
+        """Ask the database whether another ROMarr has taken it over.
+
+        A database that does not answer changes nothing: that is an outage,
+        not a new owner.
+        """
+        if self.database is not None:
+            try:
+                owned = self.database.owned()
+            except Exception as err:  # noqa: BLE001 - drivers share no base class
+                log.debug("could not check who owns the state database: %s", type(err).__name__)
+                return self.taken_over
+            if owned:
+                if self.taken_over and self.tables is not None:
+                    self.tables.was_away()
+                self.taken_over = False
+            else:
+                self._note_taken_over()
+        return self.taken_over
 
     def _file_text(self) -> str | None:
         """Read state without adopting a symlink, hardlink or special file in protected mode."""
@@ -771,14 +919,46 @@ class Store:
         text = self._file_text()
         return text, text is not None and self.database is not None
 
+    def _to_database(self, write) -> None:
+        """Run `write`, turning every way it can fail into an OSError.
+
+        `write` returns False when it had nothing to write, which says
+        nothing about who owns the database.
+        """
+        from .state_db import DatabaseTakenOver
+        try:
+            wrote = write()
+        except DatabaseTakenOver:
+            self._note_taken_over()
+            raise OSError("another ROMarr has taken over the state database") from None
+        except Exception as err:  # noqa: BLE001 - drivers share no base class
+            raise OSError(f"state database write failed: {type(err).__name__}") from None
+        if wrote is not False:
+            self.taken_over = False
+
+    def close(self) -> None:
+        """Save compatibility state and release both database connections."""
+        with self._lock:
+            if self.database is not None:
+                self._stopping = self.database.stopping = True
+                try:
+                    if self.tables is not None:
+                        self._to_database(lambda: self.tables.last_save(self))
+                except OSError as err:
+                    log.error("The last save, with what an older version would read, failed: %s", err)
+                for moved in getattr(self.tables, "files", ()):
+                    try:
+                        self._to_database(moved.leave)
+                    except OSError as err:
+                        log.error("Could not write %s for use without the database: %s", moved.path.name, err)
+                self.database.close()
+            self._metadata_db.close()
+
     def _write_state(self, document: str | dict, *, sync: bool = False) -> None:
         """Replace persisted state atomically; never stage plaintext when protected."""
         if self.database is not None:
-            try:
-                text = json.dumps(document, indent=1) if isinstance(document, dict) else document
-                self.database.write(text)
-            except Exception as err:  # noqa: BLE001 - drivers share no base class
-                raise OSError(f"state database write failed: {type(err).__name__}") from None
+            text = json.dumps(document, indent=1) if isinstance(document, dict) else document
+            self._to_database(lambda: self.database.write(text))
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".romarr-", suffix=".tmp")
@@ -823,6 +1003,100 @@ class Store:
             return text
 
     def load(self) -> None:
+        """Read the state, first moving it into the database's tables when it is not there yet."""
+        if self.tables is None:
+            return self._load_document()
+        # Each way ends by asking again, now that the database is claimed: its
+        # previous owner may have saved, or moved the state in, a moment ago.
+        while True:
+            if self.tables.in_use():
+                self._load_tables()
+                if self.tables.unchanged() and self.tables.in_use():
+                    return None
+            else:
+                self._load_document()
+                if not self.tables.in_use():
+                    return self.tables.copy_in(self)
+
+    def _load_tables(self) -> None:
+        """Read the state from the tables and take the database over."""
+        from .state_tables import with_ids
+        state = self.tables.load(self.MAX_EVENTS)
+        self._adopt(state, with_ids(state))
+        # Only now that it is known to be readable.
+        self._claim_database(None, seed=False)
+        self.tables.upgrade()
+
+    def _adopt(self, raw: dict, events: list[Event] | None = None) -> None:
+        """Make a state document's content the state in memory."""
+        with self._lock:
+            settings = {**copy.deepcopy(DEFAULT_SETTINGS), **(raw.get("settings") or {})}
+            for key in normalize_legacy_update_toggles(settings):
+                log.warning("Invalid stored setting %s; disabled it", key)
+            events = _rows(raw.get("events"), Event) if events is None else events
+            wanted = _rows(raw.get("wanted"), WantedItem)
+            queue = _rows(_with_queue_ids(raw.get("queue")), QueueItem)
+            switch = {job.source: job
+                      for job in _rows(raw.get("switch_compression"), SwitchCompressionJob)}
+            backoff = raw.get("indexer_backoff")
+            self.settings, self.events, self.wanted, self.queue = settings, events, wanted, queue
+            self._switch_compression = switch
+            self.indexer_backoff = {
+                name: row for name, row in (backoff if isinstance(backoff, dict) else {}).items()
+                if isinstance(row, dict)}
+
+            requests_by_id = {
+                row.external_request_id: row
+                for row in _rows(raw.get("seerr_requests"), SeerrRequest)
+                if row.external_request_id
+            }
+            legacy_rows = settings.pop("integration_requests", None)
+            internal_rows = settings.pop("_romarrng_seerr_requests", None)
+            for rows in (legacy_rows, internal_rows):
+                if not isinstance(rows, list):
+                    continue
+                for item in rows:
+                    if not isinstance(item, dict):
+                        continue
+                    external_id = str(item.get("external_request_id") or item.get("id") or "").strip()
+                    game = str(item.get("game") or item.get("name") or "").strip()
+                    platform = str(item.get("platform") or "").strip()
+                    if not external_id or not game or not platform:
+                        continue
+                    updated_at = str(item.get("updated_at") or item.get("created_at") or now_iso())
+                    try:
+                        catalog_id = int(item.get("catalog_id") or 0)
+                        platform_id = int(item.get("platform_id") or 0)
+                    except (TypeError, ValueError):
+                        catalog_id = platform_id = 0
+                    assets = item.get("assets")
+                    migrated = SeerrRequest(
+                        external_request_id=external_id, game=game, platform=platform,
+                        catalog_provider=str(item.get("catalog_provider") or ""),
+                        catalog_id=catalog_id, catalog_key=str(item.get("catalog_key") or ""),
+                        platform_id=platform_id, status=str(item.get("status") or "accepted"),
+                        error=str(item.get("error") or ""), updated_at=updated_at,
+                        created_at=str(item.get("created_at") or updated_at),
+                        assets=([str(path) for path in assets if isinstance(path, str)]
+                                if isinstance(assets, list) else []),
+                        selection=(item.get("selection") if isinstance(item.get("selection"), dict) else {}),
+                        waiting_for_backoff=(item.get("waiting_for_backoff")
+                                             if isinstance(item.get("waiting_for_backoff"), dict) else {}),
+                        rows_before_handoff=(item.get("rows_before_handoff")
+                                             if isinstance(item.get("rows_before_handoff"), list) else []),
+                    )
+                    current = requests_by_id.get(external_id)
+                    if current is None or migrated.updated_at > current.updated_at:
+                        requests_by_id[external_id] = migrated
+            self.seerr_requests = list(requests_by_id.values())
+            raw_results = raw.get("operation_results")
+            if isinstance(raw_results, dict):
+                self.operation_results = {
+                    key: value for key, value in raw_results.items()
+                    if isinstance(key, str) and isinstance(value, dict)
+                }
+
+    def _load_document(self) -> None:
         """Load authenticated state or deliberately migrate one validated local JSON file."""
         from .state_crypto import StateCryptoError
         try:
@@ -834,12 +1108,25 @@ class Store:
                 "leave the install unclaimed. Fix the ownership or permissions and "
                 "start ROMarr again."
             ) from None
+        if self.state_crypto is not None and self.database is not None and self._reads(
+                lambda: self.database.query(lambda tx: tx.document("tables"))):
+            raise StateUnreadable(
+                "This database holds ROMarr's state unencrypted, in tables, and ROMarr will not "
+                "encrypt it in place. Use a fresh database and an authenticated encrypted JSON "
+                "snapshot; old databases and their backups may retain plaintext.")
         if text is None:
+            if self.database is not None and not self._claim_database(None, seed=False):
+                self.load()
             return
         try:
             raw = json.loads(text)
-        except json.JSONDecodeError:
-            raise StateUnreadable("Stored ROMarr state is damaged; restore an intact backup.") from None
+        except json.JSONDecodeError as err:
+            if self.state_crypto is not None or text.lstrip().startswith('["romarr-state-'):
+                raise StateUnreadable("Stored ROMarr state is damaged; restore an intact backup.") from None
+            raise StateUnreadable(
+                f"The state in {self.path if seed_db else 'the state database'} is not valid JSON "
+                f"({err}). Starting from defaults would overwrite it. Restore an intact copy and "
+                "start ROMarr again.") from None
         migrate = False
         if isinstance(raw, list):
             if self.state_crypto is None:
@@ -865,88 +1152,33 @@ class Store:
                 or (self.state_crypto is not None and "settings" not in raw)):
             raise StateUnreadable("Stored ROMarr state does not have a valid settings document.")
         with self._lock:
-            settings = {**copy.deepcopy(DEFAULT_SETTINGS), **(raw.get("settings") or {})}
-            for key in normalize_legacy_update_toggles(settings):
-                log.warning("Invalid stored setting %s; disabled it", key)
-            events = _rows(raw.get("events"), Event)
-            wanted = _rows(raw.get("wanted"), WantedItem)
-            queue = _rows(raw.get("queue"), QueueItem)
-            switch = {job.source: job for job in _rows(raw.get("switch_compression"), SwitchCompressionJob)}
-            if migrate or seed_db:
+            self._adopt(raw)
+            if self.database is not None:
+                # Only now that every row has been read: state that cannot be
+                # used must not be copied in or stop the instance using it.
+                if not self._claim_database(text, seed=seed_db):
+                    self._load_document()
+                    return
+                if seed_db and self.tables is None:
+                    log.warning("Copied validated state into the database; the original file is retained.")
+            if migrate:
                 try:
-                    stored = json.dumps(self.state_crypto.seal(text)) if migrate else text
-                    self._write_state(stored, sync=migrate)
+                    self._write_state(json.dumps(self.state_crypto.seal(text)), sync=True)
                 except (OSError, StateCryptoError):
                     raise StateUnreadable("State conversion could not be committed; check storage before starting ROMarr again.") from None
-                if migrate:
-                    log.warning("Encrypted the local state file. Secure or retire older plaintext backups separately.")
-                else:
-                    log.warning("Copied validated state into the database; the original file is retained.")
-            self.settings, self.events, self.wanted, self.queue = settings, events, wanted, queue
-            self._switch_compression = switch
-            requests_by_id = {
-                row.external_request_id: row
-                for row in _rows(raw.get("seerr_requests"), SeerrRequest)
-            }
-            legacy_requests = settings.pop("integration_requests", None)
-            if isinstance(legacy_requests, list):
-                # Upstream ROMarr 1.0 stored these rows inside settings under
-                # `integration_requests`; ROMarrNG stores them at the top
-                # level. Import them before dropping the legacy setting so an
-                # existing install keeps its request and resume state.
-                for item in legacy_requests:
-                    if not isinstance(item, dict):
-                        continue
-                    external_id = str(
-                        item.get("id") or item.get("external_request_id") or ""
-                    ).strip()
-                    platform = str(item.get("platform") or "").strip()
-                    game = str(item.get("game") or item.get("name") or "").strip()
-                    if not external_id or not platform or not game:
-                        continue
-                    updated_at = str(item.get("updated_at")
-                                     or item.get("created_at") or now_iso())
-                    status = str(item.get("status") or "accepted")
-                    if status in ("accepted", "requested"):
-                        status = "searching"
-                    try:
-                        catalog_id = int(item.get("catalog_id") or 0)
-                        platform_id = int(item.get("platform_id") or 0)
-                    except (TypeError, ValueError):
-                        catalog_id = platform_id = 0
-                    assets = item.get("assets")
-                    migrated = SeerrRequest(
-                        external_request_id=external_id,
-                        game=game,
-                        platform=platform,
-                        catalog_provider=str(item.get("catalog_provider") or ""),
-                        catalog_id=catalog_id,
-                        catalog_key=str(item.get("catalog_key") or ""),
-                        platform_id=platform_id,
-                        status=status,
-                        error=str(item.get("error") or ""),
-                        updated_at=updated_at,
-                        created_at=str(item.get("created_at") or updated_at),
-                        assets=([str(path) for path in assets
-                                 if isinstance(path, str)]
-                                if isinstance(assets, list) else []),
-                    )
-                    current = requests_by_id.get(external_id)
-                    if current is None or migrated.updated_at > current.updated_at:
-                        requests_by_id[external_id] = migrated
-            self.seerr_requests = list(requests_by_id.values())
-            raw_results = raw.get("operation_results")
-            if isinstance(raw_results, dict):
-                self.operation_results = {
-                    key: value for key, value in raw_results.items()
-                    if isinstance(key, str) and isinstance(value, dict)
-                }
+                log.warning("Encrypted the local state file. Secure or retire older plaintext backups separately.")
 
-    def save(self, *, raise_on_error: bool = True) -> None:
-        """Write a snapshot atomically while holding the Store lock."""
+    def document_text(self) -> str:
+        """The state as `romarr.json` would hold it now."""
         with self._lock:
-            payload = {
-                "settings": self.settings,
+            return json.dumps(self.document(), indent=1)
+
+    def document(self) -> dict:
+        """The state as one JSON document. Its parts are the live ones, not copies."""
+        with self._lock:
+            out = {
+                "settings": {key: value for key, value in self.settings.items()
+                             if key != "_romarrng_seerr_requests"},
                 "events": [asdict(e) for e in self.events[-self.MAX_EVENTS:]],
                 "wanted": [asdict(w) for w in self.wanted],
                 "queue": [asdict(q) for q in self.queue],
@@ -954,7 +1186,25 @@ class Store:
                 "seerr_requests": [asdict(row) for row in self.seerr_requests],
                 "operation_results": self.operation_results,
             }
+            if self.indexer_backoff:
+                out["indexer_backoff"] = self.indexer_backoff
+            return out
+
+    def save(self, *, raise_on_error: bool = False) -> None:
+        """Write the state atomically while holding the Store lock.
+
+        """
+        with self._lock:
             try:
+                if self.tables is not None:
+                    self.settings["_romarrng_seerr_requests"] = [
+                        asdict(row) for row in self.seerr_requests
+                    ]
+                    # A job or request may still finish after the last save.
+                    write = self.tables.last_save if self._stopping else self.tables.save
+                    self._to_database(lambda: write(self))
+                    return
+                payload = self.document()
                 document = (json.dumps(self.state_crypto.seal(json.dumps(payload, indent=1)))
                             if self.state_crypto is not None else payload)
                 self._write_state(document, sync=True)
@@ -1095,34 +1345,79 @@ class Store:
 
     def record(self, event: Event, *, durable: bool = False) -> Event:
         with self._lock:
-            previous = self.events[:] if durable else None
             self.events.append(event)
-            if len(self.events) > self.MAX_EVENTS:
-                del self.events[: len(self.events) - self.MAX_EVENTS]
             if durable:
                 try:
                     self.save(raise_on_error=True)
                 except OSError:
-                    self.events[:] = previous
+                    # Not a copy from before: the save may have added what it found in the database.
+                    self.events[:] = [e for e in self.events if e is not event]
                     raise
+            if len(self.events) > self.MAX_EVENTS:
+                del self.events[: len(self.events) - self.MAX_EVENTS]
+            if durable:
                 return event
         self.save()
         return event
 
-    def history(self, limit: int = 100, kind: str = "") -> list[dict]:
+    def history(self, limit: int = 100, kind: str = "", *, platform: str = "", title: str = "",
+                patch_base: str = "") -> list[dict]:
+        """Events, newest first: one kind, one platform, one game (by `title_key`), or all.
+
+        Memory holds the newest `MAX_EVENTS`. Older ones exist only where the
+        state is in tables, and are read when the newest are not enough.
+        """
+        limit = min(limit, self.HISTORY_LIMIT) if limit > 0 else self.MAX_EVENTS
+        wanted = title_key(title)
+        found = []
         with self._lock:
-            items = [e for e in self.events if not kind or e.kind == kind]
-            return [asdict(e) for e in reversed(items[-limit:])]
+            for event in reversed(self.events):
+                if len(found) >= limit:
+                    break
+                if ((not kind or event.kind == kind)
+                        and (not platform or event.platform == platform)
+                        and (not title or title_key(event.game) == wanted)
+                        and (not patch_base or str((event.patch or {}).get("base_id")) == patch_base)):
+                    found.append(asdict(event))
+            before = self._before_memory()
+        if before is None or len(found) >= limit:
+            return found
+        try:
+            older = self.tables.older_history(limit - len(found), kind=kind, platform=platform,
+                                              title=title, patch_base=patch_base, before=before)
+        except Exception as err:  # noqa: BLE001 - drivers share no base class
+            log.warning("could not read older history: %s", type(err).__name__)
+            return found
+        return found + [asdict(event) for event in _rows(older, Event)]
+
+    def _before_memory(self) -> int | None:
+        """The id every event that is only in the table is below; None when there are none."""
+        first = next((e.row_id for e in self.events if e.row_id), 0)
+        return first if self.tables is not None and first > 1 else None
+
+    def history_counts(self) -> list[tuple[str, str, str, int]]:
+        """How many events there are of each kind, platform and indexer."""
+        with self._lock:
+            counts = Counter((e.kind, e.platform, e.indexer) for e in self.events)
+            before = self._before_memory()
+        if before is not None:
+            try:
+                for kind, platform, indexer, count in self.tables.older_counts(before):
+                    counts[kind, platform, indexer] += count
+            except Exception as err:  # noqa: BLE001 - drivers share no base class
+                log.warning("could not count older history: %s", type(err).__name__)
+        return [(*key, count) for key, count in counts.items()]
 
     # -- wanted ------------------------------------------------------------
 
     def want(self, game: str, platform: str, monitored: bool = True,
-             parts=None, *, durable: bool = False) -> WantedItem:
+             parts=None, *, parts_if_new=None, durable: bool = False) -> WantedItem:
         """Add to Wanted, or return the existing entry.
 
         Requesting the same game twice is a retry, not a second entry.
         `parts` (validated by the caller) replaces the package parts the entry
         wants; None leaves them as they are. The game alone is stored empty.
+        `parts_if_new` is what an entry that does not exist yet asks for.
         Durable callers roll back the change if it cannot be saved.
         """
         stored = None if parts is None else ([] if tuple(parts) == ("base",) else list(parts))
@@ -1134,9 +1429,11 @@ class Store:
                     self.save(raise_on_error=True)
                 return item
             previous_parts = item.parts if item is not None else None
+            if stored is None:
+                stored = list(parts_if_new or [])
             if item is None:
                 item = WantedItem(game=game, platform=platform, monitored=monitored,
-                                  parts=stored or [])
+                                  parts=stored)
                 self.wanted.append(item)
             else:
                 item.parts = stored
@@ -1152,6 +1449,11 @@ class Store:
                 return item
         self.save()
         return item
+
+    def wants(self, game: str, platform: str) -> bool:
+        """Whether a game is on Wanted for a platform."""
+        with self._lock:
+            return any(w.game.lower() == game.lower() and w.platform == platform for w in self.wanted)
 
     def settle_parts(self, game: str, platform: str, missing, monitored: bool = True) -> None:
         """Leave exactly the `missing` package parts of a game on Wanted, in one change.
@@ -1276,18 +1578,46 @@ class Store:
         """
         return self.fulfil(game, platform)
 
+    def unwant_many(self, targets: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """Drop multiple Wanted/Wishlist entries atomically with a single save."""
+        keys = {
+            (str(game or "").strip().lower(), str(platform or "").strip())
+            for game, platform in targets
+            if str(game or "").strip()
+        }
+        if not keys:
+            return []
+        with self._lock:
+            kept = []
+            removed: list[tuple[str, str]] = []
+            for w in self.wanted:
+                pair = (w.game.lower(), (w.platform or "").strip())
+                if pair in keys:
+                    removed.append((w.game, w.platform))
+                else:
+                    kept.append(w)
+            if removed:
+                self.wanted = kept
+        if removed:
+            self.save()
+        return removed
+
     def missing(self) -> list[dict]:
         with self._lock:
             return [asdict(w) for w in self.wanted]
 
     def note_failure(self, game: str, platform: str, reason: str) -> None:
         with self._lock:
-            for item in self.wanted:
-                if item.game.lower() == game.lower() and item.platform == platform:
-                    item.attempts += 1
-                    item.last_error = reason
-                    break
+            self._count_wanted_attempt(game, platform, reason)
         self.save()
+
+    def _count_wanted_attempt(self, game: str, platform: str, reason: str) -> None:
+        """Count one failed attempt on the game's Wanted entry; the caller holds the lock."""
+        for item in self.wanted:
+            if item.game.lower() == game.lower() and item.platform == platform:
+                item.attempts += 1
+                item.last_error = reason
+                break
 
     def mark_searched(self, game: str, platform: str) -> None:
         """Stamp when an automatic search ran, whatever it found.
@@ -1314,8 +1644,62 @@ class Store:
         self.save()
         return item
 
+    def enqueue_search_failure(self, item: QueueItem) -> QueueItem:
+        """Record a search that found nothing usable, replacing the last one.
+
+        Every attempt is already an Event in History. The queue says where a
+        game stands now, so a second "no usable release" row for the same
+        request is a duplicate, not news: it replaces the old one.
+        """
+        def same(row: QueueItem) -> bool:
+            return (row.state == "failed" and not row.release
+                    and row.platform == item.platform
+                    and row.game.casefold() == item.game.casefold()
+                    and row.external_request_id == item.external_request_id)
+
+        with self._lock:
+            # In the old row's place and under its id, so an action sent from
+            # a page drawn before this one still finds the game's row.
+            at = next((i for i, row in enumerate(self.queue) if same(row)), None)
+            if at is None:
+                self.queue.append(item)
+            else:
+                item.id = self.queue[at].id
+                self.queue[at] = item
+                self.queue[at + 1:] = [row for row in self.queue[at + 1:] if not same(row)]
+            self._trim_queue_locked()
+        self.save()
+        return item
+
+    def queue_row(self, row_id: str = "", index: int = -1) -> QueueItem | None:
+        """The row with this id or, for a caller that sent no id, at this position.
+
+        An id that is gone finds nothing. It never falls back to the position,
+        which by then may be another row's.
+        """
+        with self._lock:
+            if row_id:
+                return next((row for row in self.queue if row.id == row_id), None)
+            return self.queue[index] if 0 <= index < len(self.queue) else None
+
+    def remove_queue_rows(self, unwanted) -> int:
+        """Drop every queue row `unwanted(row)` is true for; return how many went.
+
+        Read and replaced under one lock. Filtering a copy and handing it to
+        `set_queue` lost any row a grab added in between, and a finished
+        download with no row is never imported.
+        """
+        with self._lock:
+            kept = [row for row in self.queue if not unwanted(row)]
+            removed = len(self.queue) - len(kept)
+            if removed:
+                self.queue = kept
+        if removed:
+            self.save()
+        return removed
+
     def set_queue(self, items) -> None:
-        """Replace the whole queue -- what remove, retry and clear do."""
+        """Replace the whole queue. To drop rows, use `remove_queue_rows`."""
         with self._lock:
             self.queue = list(items)
         self.save()
@@ -1432,6 +1816,7 @@ class Store:
                 return row
             row.status = status
             row.error = error
+            row.waiting_for_backoff = {}
             if assets is not None:
                 row.assets = list(assets)
             row.updated_at = now_iso()
@@ -1448,6 +1833,11 @@ class Store:
             )
             if row is None or row.status == "cancelled":
                 return False
+            row.waiting_for_backoff = {}
+            row.rows_before_handoff = [
+                [item.release_id, item.at] for item in self.queue
+                if item.external_request_id == external_request_id
+            ]
             row.status = "dispatching"
             row.error = ""
             row.updated_at = now_iso()
@@ -1482,11 +1872,12 @@ class Store:
             if any(item.state == "imported" for item in request_queue):
                 return "available"
             if row.status in ("dispatching", "downloading") or any(
-                item.state in ("queued", "grabbed") for item in request_queue
+                item.state in ("queued", "grabbed", "import-review") for item in request_queue
             ):
                 return "active"
             row.status = "cancelled"
             row.error = ""
+            row.waiting_for_backoff = {}
             row.updated_at = now_iso()
         self.save()
         return "cancelled"
@@ -1496,15 +1887,34 @@ class Store:
         changed = False
         with self._lock:
             for request in self.seerr_requests:
+                if request.status == "searching" and request.waiting_for_backoff:
+                    continue
                 if request.status == "searching":
-                    # No downloader handoff was recorded. Do not silently
-                    # launch another acquisition during startup; surface a
-                    # retryable state to SeerrNG instead.
-                    request.status = "failed"
-                    request.error = (
-                        "The server restarted while searching. Retry this "
-                        "request to resume it."
-                    )
+                    pending_refusal = request.error
+                    before = request.rows_before_handoff
+                    rows = [item for item in self.queue
+                            if item.external_request_id == request.external_request_id
+                            and [item.release_id, item.at] not in before]
+                    latest = rows[-1] if rows else None
+                    if latest and latest.state == "grabbed":
+                        request.status, request.error = "downloading", ""
+                    elif latest and latest.state == "imported":
+                        request.status, request.error = "available", ""
+                    elif latest and latest.state in ("failed", "import-failed"):
+                        request.status = "failed"
+                        request.error = latest.detail or "ROMarr could not complete the request."
+                        if pending_refusal:
+                            self._count_wanted_attempt(request.game, request.platform,
+                                                       request.error)
+                    else:
+                        request.status = "failed"
+                        if pending_refusal:
+                            request.error = pending_refusal
+                            self._count_wanted_attempt(request.game, request.platform,
+                                                       pending_refusal)
+                        else:
+                            request.error = ("ROMarr restarted before trying the next release; "
+                                             "nothing was handed off.")
                     request.updated_at = now_iso()
                     changed = True
                     continue
@@ -1513,6 +1923,7 @@ class Store:
                 rows = [
                     item for item in self.queue
                     if item.external_request_id == request.external_request_id
+                    and [item.release_id, item.at] not in request.rows_before_handoff
                 ]
                 latest = rows[-1] if rows else None
                 if latest and latest.state == "grabbed":
@@ -1533,6 +1944,45 @@ class Store:
         if changed:
             self.save()
 
+    def defer_seerr_request(self, external_request_id: str, game: str,
+                            platform: str, error: str) -> bool:
+        """Keep this SeerrNG request waiting for its Wanted backoff search."""
+        with self._lock:
+            row = self.get_seerr_request(external_request_id)
+            if row is None or row.status in ("cancelled", "available"):
+                return False
+            row.status = "searching"
+            row.error = error
+            row.waiting_for_backoff = {"game": game, "platform": platform}
+            row.updated_at = now_iso()
+        self.save()
+        return True
+
+    def waiting_seerr_requests(self, game: str, platform: str) -> list[str]:
+        """Return request ids waiting for this game and platform, oldest first."""
+        with self._lock:
+            return [row.external_request_id for row in self.seerr_requests
+                    if row.status == "searching"
+                    and str(row.waiting_for_backoff.get("game") or "").casefold()
+                    == str(game or "").casefold()
+                    and str(row.waiting_for_backoff.get("platform") or "") == platform]
+
+    def restart_seerr_request(self, external_request_id: str) -> None:
+        """Resume a failed request while protecting against stale handoff rows."""
+        with self._lock:
+            row = self.get_seerr_request(external_request_id)
+            if row is None or row.status == "cancelled":
+                return
+            row.waiting_for_backoff = {}
+            row.status = "searching"
+            # Keep an unsettled refusal durable while the next release waits.
+            row.rows_before_handoff = [
+                [item.release_id, item.at] for item in self.queue
+                if item.external_request_id == external_request_id
+            ]
+            row.updated_at = now_iso()
+        self.save()
+
     # -- per-game shelf state ------------------------------------------------
     #
     # What Questarr tracks per game -- playing / completed / shelved, a
@@ -1548,11 +1998,14 @@ class Store:
         return f"{platform}/{game.strip().lower()}"
 
     def set_game_meta(self, platform: str, game: str, *, status=None,
-                      rating=None, notes=None, preferred_version=None) -> dict:
+                      rating=None, notes=None, preferred_version=None,
+                      additional_titles=None) -> dict:
         """Update the fields that were sent and leave the rest alone.
 
-        `None` means "not in this request"; empty string (or 0) means
-        "clear it". A record with nothing left in it is removed entirely so
+        `None` means "not in this request"; empty string (or 0, or an empty
+        list) means "clear it". `additional_titles` is the operator's own
+        list of other names for the game (#744), already validated by the
+        caller; search and release matching try them as aliases. A record with nothing left in it is removed entirely so
         the file does not fill with empty husks of games somebody once rated.
         """
         key = self._meta_key(platform, game)
@@ -1585,9 +2038,15 @@ class Store:
                 if any(len(v) > 4096 for v in pick.values()):
                     raise ValueError("preferred_version values are at most 4096 characters")
                 row["preferred_version"] = pick if pick["id"] else {}
+            if additional_titles is not None:
+                if not isinstance(additional_titles, list) or not all(
+                        isinstance(t, str) for t in additional_titles):
+                    raise ValueError("additional_titles is a list of strings")
+                row["additional_titles"] = [t for t in additional_titles if t.strip()]
             fields = {k: v for k, v in row.items()
-                      if k in ("status", "rating", "notes", "identity", "preferred_version")
-                      and v not in ("", 0, None, {})}
+                      if k in ("status", "rating", "notes", "identity", "preferred_version",
+                               "additional_titles")
+                      and v not in ("", 0, None, {}, [])}
             if fields:
                 row = {**fields, "game": game, "platform": platform}
                 table[key] = row
@@ -1600,7 +2059,8 @@ class Store:
         self.save()
         return dict(row)
 
-    def set_game_identity(self, platform: str, game: str, identity: dict) -> None:
+    def set_game_identity(self, platform: str, game: str, identity: dict, *,
+                          fill_only: bool = False) -> None:
         """What the metadata providers said a verified import is (#247).
 
         Kept beside the operator's own status, rating and notes, under its
@@ -1610,15 +2070,154 @@ class Store:
         with self._lock:
             table = self.settings.setdefault("game_meta", {})
             row = dict(table.get(key) or {})
-            row.update({"identity": dict(identity), "game": row.get("game") or game,
+            merged = dict(identity)
+            if fill_only:
+                # A catalogue pick fills blanks but cannot replace trusted metadata.
+                current = row.get("identity") or {}
+                merged = {**current, **{k: v for k, v in merged.items()
+                                       if v and not current.get(k)}}
+            elif not merged.get("alternative_titles"):
+                # A provider without other names keeps those already learned (#744).
+                kept = (row.get("identity") or {}).get("alternative_titles")
+                if kept:
+                    merged["alternative_titles"] = kept
+            row.update({"identity": merged, "game": row.get("game") or game,
                         "platform": row.get("platform") or platform})
             table[key] = row
         self.save()
+
+    def merge_scrape_identity(self, platform: str, title: str, stem: str,
+                              identity: dict, fields: list[str]) -> dict:
+        """Fill requested media without replacing an identity saved during lookup."""
+        with self._lock:
+            table = self.settings.setdefault("game_meta", {})
+            for name in dict.fromkeys((title, stem)):
+                if not name:
+                    continue
+                row = table.get(self._meta_key(platform, name)) or {}
+                current = row.get("identity") or {}
+                if current.get("title") or current.get("cover_url"):
+                    merged = dict(current)
+                    merged.update({field: identity[field] for field in fields
+                                   if identity.get(field) and not current.get(field)})
+                    if merged == current:
+                        return merged
+                    break
+            else:
+                name, merged = title, dict(identity)
+                # Keep alternative titles a wanted game already learned (#744).
+                extras = ((table.get(self._meta_key(platform, name)) or {})
+                          .get("identity") or {}).get("alternative_titles")
+                if extras and not merged.get("alternative_titles"):
+                    merged["alternative_titles"] = extras
+            key = self._meta_key(platform, name)
+            row = dict(table.get(key) or {})
+            row.update({"identity": merged, "game": row.get("game") or name,
+                        "platform": row.get("platform") or platform})
+            table[key] = row
+        self.save()
+        return dict(merged)
+
+    def merge_cover_identity(self, platform: str, keys, identity: dict, *,
+                             allow_title_only: bool = False) -> bool:
+        """Store a looked-up identity for a game, never over a better one.
+
+        For each key: no identity yet, store `identity`; an identity with no
+        cover, add only its `cover_url` (what an earlier lookup or import
+        said stays); an identity with a cover, leave it alone. Checked and
+        written under one lock, so a hash-verified identity that an import
+        stores meanwhile is never replaced by this title guess. One save.
+        Returns whether anything changed.
+        """
+        url = str(identity.get("cover_url") or "")
+        if not url and not (allow_title_only and identity.get("title")):
+            return False
+        changed = False
+        with self._lock:
+            table = self.settings.setdefault("game_meta", {})
+            for game in dict.fromkeys(k for k in keys if k):
+                key = self._meta_key(platform, game)
+                row = dict(table.get(key) or {})
+                current = dict(row.get("identity") or {})
+                # An identity holding only extras (the alternative titles a
+                # wanted game learned, #744) is not a lookup answer yet: the
+                # looked-up identity fills it and the extras are kept.
+                named = bool(current.get("title") or current.get("cover_url"))
+                if current.get("cover_url") or (named and not url):
+                    continue
+                row["identity"] = ({**current, "cover_url": url} if named
+                                   else {**current, **identity})
+                row.setdefault("game", game)
+                row.setdefault("platform", platform)
+                table[key] = row
+                changed = True
+        if changed:
+            self.save()
+        return changed
+
+    def cover_budget(self) -> dict:
+        with self._lock:
+            row = self.settings.get("_cover_budget")
+            return dict(row) if isinstance(row, dict) else {}
+
+    def set_cover_budget(self, day: int, spent: int, until: float, *, reserve: bool) -> None:
+        """Reserve before provider I/O; settle exact usage with the batched miss save."""
+        with self._lock:
+            self.settings["_cover_budget"] = {"day": day, "spent": spent, "until": until}
+            if reserve:
+                self.save(raise_on_error=True)
+
+    def cover_lookup(self, platform: str, game: str) -> dict:
+        """When a provider last answered "no cover" for this game, and to what.
+
+        `{"checked": <unix time>, "term": <search term>}`, or `{}` when never.
+        Kept apart from `game_meta`, which holds only what a provider found,
+        so a miss is remembered across restarts without inventing an identity.
+        """
+        with self._lock:
+            row = (self.settings.get("cover_lookups") or {}).get(self._meta_key(platform, game))
+        return dict(row) if isinstance(row, dict) else {}
+
+    def note_cover_miss(self, platform: str, game: str, when: float, term: str,
+                        revision: int = 0, *, launchbox_generation: str = "") -> None:
+        """Remember a provider's "no cover" in memory; `save` writes it.
+
+        `revision` is the identification logic that missed, so a build that
+        identifies better asks again. Not saved here: a lookup worker can
+        record a miss a second, and each save writes the whole state file.
+        The worker saves once per batch.
+        """
+        with self._lock:
+            table = self.settings.setdefault("cover_lookups", {})
+            row = {"checked": round(float(when), 1), "term": str(term or ""), "revision": int(revision)}
+            if launchbox_generation:
+                row["launchbox_generation"] = launchbox_generation
+            table[self._meta_key(platform, game)] = row
+
+    def prune_cover_misses(self, older_than: float) -> int:
+        """Forget misses checked before `older_than`; they would be re-asked anyway."""
+        with self._lock:
+            table = self.settings.get("cover_lookups") or {}
+            stale = [k for k, v in table.items()
+                     if not isinstance(v, dict) or float(v.get("checked") or 0) < older_than]
+            for key in stale:
+                table.pop(key, None)
+        return len(stale)
 
     def game_meta(self, platform: str, game: str) -> dict:
         with self._lock:
             return dict((self.settings.get("game_meta") or {})
                         .get(self._meta_key(platform, game)) or {})
+
+    def game_identities(self) -> dict[str, dict]:
+        """Every stored provider identity, by `_meta_key`, read once.
+
+        For a whole-library pass: one lock and one copy, not one per game.
+        """
+        with self._lock:
+            return {key: dict(row["identity"])
+                    for key, row in (self.settings.get("game_meta") or {}).items()
+                    if isinstance(row, dict) and isinstance(row.get("identity"), dict)}
 
     def roulette(self, statuses=("shelved",), platform: str = "",
                  rng=None) -> dict | None:
@@ -1647,11 +2246,6 @@ class Store:
     def all_game_meta(self) -> list[dict]:
         with self._lock:
             return [dict(v) for v in (self.settings.get("game_meta") or {}).values()]
-
-    def close(self) -> None:
-        """Release the metadata file once the service has stopped."""
-        with self._lock:
-            self._metadata_db.close()
 
     @staticmethod
     def _library_metadata_key(library_id: str, item_id: str) -> str:
@@ -1936,6 +2530,34 @@ class Store:
                 self.settings.update(previous)
                 raise
 
+    def settings_snapshot(self, *keys: str) -> dict[str, Any]:
+        """Copy selected keys together after any in-flight state write finishes."""
+        with self._lock:
+            return {key: copy.deepcopy(self.settings[key]) for key in keys if key in self.settings}
+
+    def save_send_to_settings(self, slug: str, entry: dict[str, Any]) -> None:
+        """Persist one registry-validated Send To target, not a public settings patch."""
+        from .state_crypto import StateCryptoError
+
+        with self._lock:
+            present = "send_to" in self.settings
+            current = self.settings.get("send_to")
+            table = dict(current) if isinstance(current, dict) else {}
+            table[slug] = copy.deepcopy(entry)
+            self.settings["send_to"] = table
+            try:
+                self.save(raise_on_error=True)
+            except StateWriteUncertain:
+                # Replacement already happened. Keep reads consistent with the
+                # visible disk state and let the caller report uncertain durability.
+                raise
+            except (OSError, StateCryptoError):
+                if present:
+                    self.settings["send_to"] = current
+                else:
+                    self.settings.pop("send_to", None)
+                raise
+
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
         """Apply a partial settings update.
 
@@ -2104,6 +2726,7 @@ class Store:
         if not durable:
             self.save()
         return out
+
 
 
 def to_jsonable(value: Any) -> Any:

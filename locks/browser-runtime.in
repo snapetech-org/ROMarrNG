@@ -1,0 +1,2 @@
+# Browser image runtime wheels, resolved from the same source as the standard image.
+-r ../requirements.in

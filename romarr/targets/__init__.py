@@ -31,7 +31,7 @@ def registry() -> dict[str, Target]:
     found: dict[str, Target] = {}
     for module_name in MODULES:
         try:
-            module = importlib.import_module(f"{__name__}.plugins.{module_name}")
+            module = importlib.import_module(f"{__name__}.plugins.{module_name}")  # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import -- module_name comes only from the source-controlled plugins.MODULES tuple
         except Exception as err:  # one broken target must not hide the rest
             LOAD_PROBLEMS.append(f"{module_name}: {err}")
             log.exception("send-to target %s failed to load", module_name)

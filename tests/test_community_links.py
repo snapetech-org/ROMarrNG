@@ -11,6 +11,7 @@ from romarr.openapi import DESCRIPTIONS
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ISSUES_URL = "https://github.com/snapetech-org/ROMarrNG/issues"
 PROJECT_URL = "https://github.com/snapetech-org/ROMarrNG"
+DISCORD_URL = "https://discord.gg/ZVzTpDjNV7"
 
 
 def test_in_app_ui_links_to_fork_support_without_upstream_fundraising():
@@ -43,3 +44,5 @@ def test_no_upstream_fundraising_webhook_or_account_is_claimed():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert ISSUES_URL in readme
     assert PROJECT_URL in readme
+    assert DISCORD_URL in readme
+    assert "https://github.com/snapetech-org/ROMarrNG/discussions" in readme

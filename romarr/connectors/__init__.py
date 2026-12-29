@@ -157,7 +157,7 @@ CONNECTORS: dict[str, Connector] = {}
 def _load() -> None:
     for name in _MODULES:
         try:
-            module = importlib.import_module(f"{__name__}.{name}")
+            module = importlib.import_module(f"{__name__}.{name}")  # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import -- name comes only from the source-controlled _MODULES tuple
         except Exception:                 # one broken module must not hide the rest
             log.exception("connector module %s failed to load", name)
             continue

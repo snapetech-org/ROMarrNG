@@ -19,15 +19,20 @@ FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba5
 COPY docker/igir/package.json docker/igir/package-lock.json /opt/romarr/igir/
 RUN npm ci --prefix /opt/romarr/igir --omit=dev --ignore-scripts --engine-strict --no-audit --no-fund
 
-# Playwright supports Ubuntu 26.04 on amd64 and arm64. Canonical
+# Playwright 1.66.1 supports Ubuntu 26.04 on amd64 and arm64. Canonical
 # backports the SQLite fixes to this LTS (USN-9259-1); no cross-distro packages.
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS browser-base
 
 # gosu takes su-exec's "uid:gid cmd" arguments, so the shared entrypoint
 # remains unchanged. Preserve the archive tools and the Node runtime's libs.
-# Verify vendor patch floors for the SQLite, glibc and (if present) D-Bus alerts.
+# Enforce Ubuntu security patch floors for SQLite, glibc and shadow (USN-9867-1),
+# and for D-Bus if present. The final runtime inherits this verified base.
 # ROMarr starts through its own entrypoint. Remove the base image's unused Pebble manager.
+# ROMARR_PACKAGE_REFRESH changes daily in CI so the build cache cannot pin an
+# old `apt-get upgrade` layer forever.
+ARG ROMARR_PACKAGE_REFRESH=""
 RUN export DEBIAN_FRONTEND=noninteractive \
+ && echo "package refresh: ${ROMARR_PACKAGE_REFRESH:-local}" \
  && apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
@@ -35,6 +40,8 @@ RUN export DEBIAN_FRONTEND=noninteractive \
         libstdc++6 libatomic1 libsqlite3-0 python3 \
  && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libsqlite3-0)" ge 3.46.1-9ubuntu0.5 \
  && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.43-2ubuntu2.8 \
+ && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge 1:4.17.4-2ubuntu3.2 \
+ && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login.defs)" ge 1:4.17.4-2ubuntu3.2 \
  && { ! dpkg-query -W libdbus-1-3 >/dev/null 2>&1 \
       || dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libdbus-1-3)" ge 1.16.2-2ubuntu4.1; } \
  && ln -s "$(command -v gosu)" /usr/local/bin/su-exec \
@@ -55,8 +62,8 @@ RUN apt-get update \
 
 # Only hash-locked wheels from PyPI. Resolve both sets together when enabled.
 ARG ROMARR_WITH_DISCORD=0
-COPY locks/browser-runtime.txt locks/browser-discord.txt /tmp/
-RUN set -- -r /tmp/browser-runtime.txt \
+COPY locks/browser-runtime.txt locks/browser-discord.txt locks/oidc-runtime.txt locks/postgres-runtime.txt locks/mysql-runtime.txt /tmp/
+RUN set -- -r /tmp/browser-runtime.txt -r /tmp/oidc-runtime.txt -r /tmp/postgres-runtime.txt -r /tmp/mysql-runtime.txt \
  && if [ "$ROMARR_WITH_DISCORD" = "1" ]; then set -- "$@" -r /tmp/browser-discord.txt; fi \
  && python -m pip install --isolated --no-cache-dir --index-url https://pypi.org/simple --only-binary :all: --require-hashes "$@"
 
@@ -65,11 +72,11 @@ RUN set -- -r /tmp/browser-runtime.txt \
 COPY locks/browser-build.txt /tmp/browser-build.txt
 RUN python3 -m venv /tmp/rom-hub-build \
  && /tmp/rom-hub-build/bin/python -m pip install --isolated --no-cache-dir --index-url https://pypi.org/simple --only-binary :all: --require-hashes -r /tmp/browser-build.txt
-ADD --checksum=sha256:3e783a5d43b946113b1e87a5494622cf44dd5c463df1f420b1635ef41b27a8fd https://codeload.github.com/BlizzHacker/rom-hub/tar.gz/985ddf50373dc42fcab578ee2792537f02333814 /tmp/rom-hub.tar.gz
+ADD --checksum=sha256:b9729989e905826ae0ae3db6b0d38b6fc228d8ea806298757af42eb3875de3fb https://codeload.github.com/BlizzHacker/rom-hub/tar.gz/da5a1811bac2e477e87bdb026f311d3ff9cf834f /tmp/rom-hub.tar.gz
 RUN --network=none /tmp/rom-hub-build/bin/python -m pip wheel --isolated \
       --no-cache-dir --no-index --no-deps --no-build-isolation \
       --wheel-dir /tmp/rom-hub-wheel /tmp/rom-hub.tar.gz \
- && wheel=/tmp/rom-hub-wheel/rom_hub-0.1.0-py3-none-any.whl \
+ && wheel=/tmp/rom-hub-wheel/rom_hub-0.1.0rc1-py3-none-any.whl \
  && printf '%s --hash=sha256:%s\n' "$wheel" "$(sha256sum "$wheel" | cut -d ' ' -f 1)" > /tmp/rom-hub-local.txt \
  && python -m pip install --isolated --no-cache-dir --no-index --no-deps --only-binary :all: --require-hashes -r /tmp/rom-hub-local.txt \
  && python -m pip check
@@ -91,6 +98,8 @@ RUN rm -rf "$VIRTUAL_ENV"/lib/python*/site-packages/pip \
 
 FROM browser-base
 COPY --from=browser-dependencies /opt/romarr-browser-venv /opt/romarr-browser-venv
+RUN python -c 'from cryptography.hazmat.primitives.asymmetric import rsa, ec' \
+ && python -c 'import pymysql, psycopg; assert psycopg.pq.__impl__ == "binary", psycopg.pq.__impl__'
 # npm stays in the builder. This keeps Igir's runtime dependencies in the
 # image SBOM and applies the same security overrides as the default image.
 COPY --from=igir-builder /usr/local/bin/node /usr/local/bin/node

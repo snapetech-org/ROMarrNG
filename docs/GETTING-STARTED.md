@@ -18,7 +18,7 @@ Prowlarr and qBittorrent are useful for automatic torrent acquisition. You do no
 
 ## 1. Choose the destination
 
-Open **Settings → Libraries**. Choose **Folder** if you want ROMs saved to a directory for ES-DE, Batocera, EmuDeck, LaunchBox or another frontend. For the README Compose example the path is `/roms`.
+Open **Settings → Libraries**. Choose **Folder** if you want ROMs saved to a directory for ES-DE, Batocera, EmuDeck, LaunchBox or another frontend. For the README Compose example the path is `/roms`. If your Batocera Amiga folder is missing from a library, follow the [one-game mount and platform check](NAS-LIBRARIES.md#batocera-amiga-games-are-missing).
 
 For RetroBat, add a **RetroBat** library and point it at the `roms` folder inside your RetroBat installation. If ROMarr runs on a different computer or in Docker, mount that folder with write access and enter the path ROMarr sees. ROMarr files games under RetroBat system folders such as `megadrive`, `gamecube` and `switch`. Restart RetroBat or use **Main Menu → Game Settings → Update Gamelist** after importing. See the [RetroBat game setup guide](https://wiki.retrobat.org/get-started/adding-a-game).
 
@@ -53,7 +53,7 @@ Open **Settings → Download Clients** or the Setup Guide’s Downloads step. Ch
 | Direct file link | **Direct HTTP** or **Standalone Direct HTTP (MDM)** client |
 | Browser-controlled download | **Headless Browser**, which needs additional setup in the [feature reference](FEATURES.md#browser-downloads) |
 
-The client must match the release protocol. Adding qBittorrent does not enable Usenet or ROM Hub downloads. MDM options need the engine installed from **Download Clients**. Built-in Usenet needs your provider’s NNTP server and login.
+The client must match the release protocol. Adding qBittorrent does not enable Usenet or ROM Hub downloads. For direct links and file-host pages (Rapidgator and similar), add [JDownloader 2](clients/jdownloader.md) or [pyLoad-ng](clients/pyload.md); [Gopeed](clients/gopeed.md) takes plain file URLs. MDM options need the engine installed from **Download Clients**. Built-in Usenet needs your provider’s NNTP server and login.
 
 Usenet also needs a search source: a **Newznab indexer** finds NZB listings, your **provider** supplies the articles, and the **client** downloads them. You can use Usenet without a torrent indexer. Follow the [one-search Usenet guide](USENET.md) to connect these parts and distinguish empty search results from a failed download.
 

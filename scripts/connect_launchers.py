@@ -38,6 +38,14 @@ def main() -> int:
     ap.add_argument("--device-id", default="", help="Stable identifier for this device")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    try:
+        destination = urlsplit(args.url)
+    except ValueError:
+        ap.error("--url must be a valid HTTP(S) server URL")
+    if (destination.scheme.lower() not in {"http", "https"} or not destination.hostname
+            or destination.username or destination.password or destination.query
+            or destination.fragment):
+        ap.error("--url must be a valid HTTP(S) server URL without credentials or query")
 
     games = scan_all()
     if not games:
@@ -79,7 +87,7 @@ def main() -> int:
         method="POST")
     request.add_unredirected_header("X-Api-Key", key)
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=60) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- operator-supplied base URL is restricted to HTTP(S) above
             saved = json.loads(response.read() or b"{}")
     except urllib.error.HTTPError as exc:
         print(f"\nROMarr refused the list: HTTP {exc.code}", file=sys.stderr)

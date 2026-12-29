@@ -48,7 +48,7 @@ def main() -> int:
     form = urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
                       "assertion": assertion(account, int(time.time()))}).encode()
     try:
-        with urlopen(Request(TOKEN_URL, data=form), timeout=30) as response:
+        with urlopen(Request(TOKEN_URL, data=form), timeout=30) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- fixed Google OAuth token endpoint
             token = json.load(response)["access_token"]
     except HTTPError as error:
         print(f"::error::Google rejected the service account key: {error.code} {error.read()[:300]!r}")
@@ -57,7 +57,7 @@ def main() -> int:
     headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
 
     def call(path: str = "", method: str = "GET", body: bytes | None = None) -> dict:
-        with urlopen(Request(base + path, data=body, headers=headers, method=method), timeout=30) as response:
+        with urlopen(Request(base + path, data=body, headers=headers, method=method), timeout=30) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- base is the fixed Google Play API host; path uses the API's returned edit ID and fixed route suffixes
             data = response.read()
             return json.loads(data) if data else {}
 

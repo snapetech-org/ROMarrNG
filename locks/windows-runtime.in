@@ -1,0 +1,2 @@
+# Embedded Windows runtime resolved from the same pinned source dependencies.
+-r ../requirements.in

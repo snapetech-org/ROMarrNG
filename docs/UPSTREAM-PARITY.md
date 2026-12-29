@@ -1,6 +1,6 @@
 # Upstream synchronization and fork contract
 
-**Reviewed:** 2026-12-14. ROMarrNG is synchronized to upstream ROMarr commit [`a0b1a0ac111a0401453cd49b55719ab0baff7cf9`](https://github.com/BlizzHacker/romarr/commit/a0b1a0ac111a0401453cd49b55719ab0baff7cf9), the upstream `main` tip at review time. The upstream repository has a reset, parentless history relative to ROMarrNG's previous sync point, so this integration records the upstream tip as a merge parent after resolving the tree from the last shared ROMarrNG snapshot.
+**Reviewed:** 2026-12-28 against upstream ROMarr commit [`e3002e71baf80378e721a09e884e17e06de1758a`](https://github.com/BlizzHacker/romarr/commit/e3002e71baf80378e721a09e884e17e06de1758a), the current `main` tip checked for this integration. The imported range includes the upstream 1.30–1.32 feature and hardening work plus the latest dependency and CI updates. ROMarrNG keeps its own release history and package identifiers.
 
 The migration takes current upstream code as the base where implementations overlapped, then restores ROMarrNG-only routes, authentication scope, state behavior, and UI/API compatibility where upstream lacks the fork contract. Conflicts were assessed at the file/hunk level; obsolete fork-only code was removed when the upstream implementation superseded it.
 
@@ -12,11 +12,11 @@ The migration takes current upstream code as the base where implementations over
 
 ## Upstream features adopted
 
-The current baseline brings upstream client applications, additional download clients and integrations, new package formats, UI and workflow improvements, platform metadata, and recent fixes. Each feature still requires fork-specific validation before a ROMarrNG store release. The upstream tree is credited in [UPSTREAM_ATTRIBUTION.md](../UPSTREAM_ATTRIBUTION.md); this parity note does not claim upstream authors contributed directly to ROMarrNG.
+The current baseline brings upstream client applications, additional download clients and integrations, new package formats, UI and workflow improvements, platform metadata, and security fixes. ROMarrNG independently reconciles these changes with its SeerrNG contract, local authentication and state behavior, package identities, and release workflow. Source authors and behaviors adopted or declined by the fork are credited in [UPSTREAM_ATTRIBUTION.md](../UPSTREAM_ATTRIBUTION.md); this parity note does not claim upstream authors contributed directly to ROMarrNG.
 
 ## Non-shipped and pending
 
 - **App stores and signed mobile builds:** pending fork-owned registrations and signing configuration.
 - **Community catalogs:** manifests are prepared but have not been accepted merely by appearing in this repository.
 - **Upstream policy/compliance worksheets and listing claims:** upstream-specific claims were removed or relabeled as non-shipped.
-- **Upstream proposals not explicitly selected during the merge:** not reviewed for ROMarrNG and not represented as implemented.
+- **Upstream proposals not selected during the merge:** listed with an explicit disposition in [UPSTREAM_ATTRIBUTION.md](../UPSTREAM_ATTRIBUTION.md); their presence in upstream history is not a claim that ROMarrNG ships them.

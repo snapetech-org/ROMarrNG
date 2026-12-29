@@ -51,7 +51,7 @@ POST_ROUTES = {
     "/api/v1/handheld/presets/save": lambda h, b: h.save_preset(b),
     "/api/v1/handheld/presets/delete": lambda h, b: h.delete_preset(b),
     "/api/v1/handheld/presets/copy": lambda h, b: h.copy_preset(b),
-    "/api/v1/handheld/presets/password": lambda h, b: h.set_password(b),
+    "/api/v1/handheld/presets/password": lambda h, b: h.set_password(b),  # nosemgrep: python.django.security.audit.unvalidated-password.unvalidated-password -- this route calls ROMarr's own password hasher, not Django's set_password
     "/api/v1/handheld/mappings/save": lambda h, b: h.mappings.save(_s(b, "name"), _s(b, "text")),
     "/api/v1/handheld/mappings/delete": lambda h, b: h.mappings.delete(_s(b, "name")),
     "/api/v1/handheld/mappings/restore": lambda h, b: h.mappings.restore(_s(b, "name")),

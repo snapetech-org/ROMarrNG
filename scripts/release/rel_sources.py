@@ -12,6 +12,7 @@ import io
 import json
 import re
 import urllib.request
+from urllib.parse import urlsplit
 import zipfile
 
 from rel_versions import ReleaseError
@@ -28,9 +29,12 @@ ACCEPT_INDEX = ",".join([
 
 def open_url(url: str, headers: dict | None = None, method: str = "GET"):
     """Open an https (or, in rehearsals, http) URL with a bounded timeout."""
+    parts = urlsplit(url)
+    if parts.scheme.lower() not in {"http", "https"} or not parts.hostname:
+        raise ReleaseError("release source URL must use HTTP(S)")
     request = urllib.request.Request(url, headers={"User-Agent": "romarr-release-pipeline", **(headers or {})},
                                      method=method)
-    return urllib.request.urlopen(request, timeout=_TIMEOUT)  # nosec B310: https URLs only, built below
+    return urllib.request.urlopen(request, timeout=_TIMEOUT)  # nosec B310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected -- URLs are HTTP(S)-restricted and release callers use fixed hosts
 
 
 def parse_sums(text: str) -> dict[str, str]:
@@ -57,7 +61,7 @@ def source_archive_url(version: str) -> str:
 def hash_stream(stream, chunk: int = 1 << 20) -> dict[str, str]:
     """SHA-256, SHA-1 and MD5 of a stream. Synology's digests file wants all three."""
     sha256 = hashlib.sha256()
-    sha1 = hashlib.sha1(usedforsecurity=False)
+    sha1 = hashlib.sha1(usedforsecurity=False)  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- legacy Synology digest manifest requires this non-security checksum
     md5 = hashlib.md5(usedforsecurity=False)
     while block := stream.read(chunk):
         sha256.update(block)
