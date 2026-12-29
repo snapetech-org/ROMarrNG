@@ -217,7 +217,7 @@ def test_a_deferred_integration_request_waits_for_the_backoff(tmp_path):
     assert service.store.claim_seerr_request(
         SeerrRequest("peer-1", "Super Metroid", "snes", status="searching"))
     service.request("Super Metroid", "snes", external_request_id="peer-1")
-    assert service.store.get_seerr_request("peer-1").status == "dispatching"
+    assert service.store.get_seerr_request("peer-1").status == "downloading"
 
     assert _sweep_past_the_limit(service)["deferred"] == 1
 
@@ -439,7 +439,7 @@ def test_the_wanted_search_carries_the_waiting_request(tmp_path):
     assert out["grabbed"] == 1 and len(client.added) == grabs + 1
     assert service.queue[-1].external_request_id == "peer-1"
     row = service.store.get_seerr_request("peer-1")
-    assert row.status == "dispatching" and row.error == ""
+    assert row.status == "downloading" and row.error == ""
     assert service.store.waiting_seerr_requests("Super Metroid", "snes") == []
 
 
@@ -450,7 +450,7 @@ def test_the_rss_grab_after_the_backoff_carries_the_waiting_request(tmp_path):
     assert "grabbed 1" in service.rss_sync()
 
     assert service.queue[-1].external_request_id == "peer-1"
-    assert service.store.get_seerr_request("peer-1").status == "dispatching"
+    assert service.store.get_seerr_request("peer-1").status == "downloading"
 
 
 def test_a_waiting_request_survives_a_restart(tmp_path):

@@ -19,6 +19,7 @@
 - **Library health:** Scans every configured library folder, reports partial coverage, and avoids duplicate Windows Doctor counts across mount views.
 - **RetroAchievements:** Checks supported file hashes and adds repair, revision, and patch workflows with bounded downloads and safer replacement cleanup.
 - **Settings and Hub:** Prevents duplicate or stale Settings saves, advances tag-installed catalogue plugins during updates, and reports accurate update results.
+- **SeerrNG:** Requests carried through an RSS handoff now move to downloading after the download client accepts them.
 - **Search and Hub:** Searches Latin titles with and without accents, keeps uncertain title-only platform matches available for manual selection, and gives multi-file downloads their own folder when a plugin did not supply one.
 - **API:** Adds cached game, Wanted, and queue counts to system status plus total download count and total speed in bytes per second.
 - **Health and backups:** Clarifies client setup diagnostics, reports storage checks accurately, and validates portable backup paths.

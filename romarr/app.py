@@ -6075,6 +6075,9 @@ class ROMarr:
             waiting_id = self._waiting_request_id(game, platform_slug)
             result = (self.grab(pick, game, platform_slug, external_request_id=waiting_id)
                       if waiting_id else self.grab(pick, game, platform_slug))
+            if waiting_id and result.get("ok"):
+                self.store.update_seerr_request(waiting_id, status="downloading",
+                                                only_if_not_cancelled=True)
             result.pop("attempt_counted", None)
             return result
         finally:
