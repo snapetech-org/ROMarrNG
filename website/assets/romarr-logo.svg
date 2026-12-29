@@ -23,11 +23,12 @@
     <path d="M74 94L58 108" stroke="#E5E9F0" stroke-width="9" stroke-linecap="round"/>
     <circle cx="91" cy="79" r="19.5" fill="#0E141D" stroke="#E5E9F0" stroke-width="5.5"/>
     <path d="M81.5 79.5L88 86L101 72" stroke="var(--accent, #75adff)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g data-ng-brand-badge="true" transform="scale(1.28 1.16)"><g data-ng-brand-badge="true"><rect x="49" y="67" width="44" height="26" rx="8" fill="#131928"/><rect x="50" y="68" width="42" height="24" rx="7" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/><path fill="#fff" transform="translate(55 87) scale(1 -1)" d="M14.459 0 L10.619 0 L4.4 10.8 L4.319 10.8 Q4.359 9.781 4.409 8.759 Q4.459 7.741 4.5 6.719 L4.5 0 L1.8 0 L1.8 14.281 L5.619 14.281 L11.819 3.581 L11.881 3.581 Q11.859 4.581 11.819 5.559 Q11.781 6.541 11.741 7.519 L11.741 14.281 L14.459 14.281 Z M23.479 8.019 L29.141 8.019 L29.141 .619 Q28.019 .241 26.81 .019 Q25.601 -.2 24.06 -.2 Q20.86 -.2 19.138 1.678 Q17.419 3.559 17.419 7.159 Q17.419 9.4 18.288 11.041 Q19.16 12.681 20.819 13.581 Q22.479 14.481 24.879 14.481 Q26.019 14.481 27.119 14.241 Q28.219 14 29.119 13.6 L28.119 11.181 Q27.46 11.519 26.619 11.738 Q25.779 11.959 24.86 11.959 Q23.541 11.959 22.569 11.359 Q21.601 10.759 21.069 9.669 Q20.541 8.581 20.541 7.1 Q20.541 5.7 20.919 4.619 Q21.301 3.541 22.119 2.928 Q22.941 2.319 24.26 2.319 Q24.901 2.319 25.351 2.378 Q25.801 2.441 26.179 2.519 L26.179 5.5 L23.479 5.5 Z"/></g></g>
   </g>
   <g transform="translate(134, 0)">
     <rect x="2" y="10" width="416" height="96" rx="18" fill="#0E141D" stroke="#2B3D54" stroke-width="2.5"/>
     <text x="24" y="72" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="900" letter-spacing="-2">
-      <tspan fill="#F8FAFC">ROM</tspan><tspan fill="var(--accent, #75adff)">arr</tspan>
+      <tspan fill="#F8FAFC">ROM</tspan><tspan fill="var(--accent, #75adff)">arr</tspan><tspan fill="#F8FAFC">NG</tspan>
     </text>
     <line x1="28" y1="92" x2="78" y2="92" stroke="var(--accent, #75adff)" stroke-width="4" stroke-linecap="round"/>
     <text x="210" y="97" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="800" fill="#E5E9F0" letter-spacing="0.8">

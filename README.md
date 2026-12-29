@@ -60,7 +60,7 @@ Read https://raw.githubusercontent.com/BlizzHacker/romarr/main/docs/AGENT_INSTAL
 | **iPhone, iPad & Mac** | Apple client source and unsigned builds are available; signed distribution is not yet configured. |
 | **macOS & Linux** (Homebrew) | Formula is prepared; install instructions will be published after a ROMarrNG tap is available. |
 | **Android** phones, tablets, handhelds | APK build support is present. Google Play publication is not configured; see [Android setup](docs/ANDROID.md). |
-| **Unraid** | Use the ROMarrNG template in this repository; community listing is not yet published. |
+| **Unraid** | [ROMarrNG Community Apps listing](https://ca.unraid.net/apps/romarrng-0ix7ta406cq2i0) or the [template source](packaging/unraid/romarrng.xml). |
 | **TrueNAS SCALE** | Use the maintained compose/custom app manifest in `packaging/truenas`; no catalog listing is claimed. |
 | **Synology, QNAP, Asustor** | `.spk` (Synology), `.qpkg` (QNAP) and `romarr_<version>_any.apk` (Asustor NAS — not Android) on the [latest release](https://github.com/snapetech-org/ROMarrNG/releases/latest); [NAS guide](docs/NAS.md) |
 
@@ -220,7 +220,7 @@ The separated vector icon ([`romarr-icon.svg`](docs/img/brand/romarr-icon.svg)) 
 
 | Method | Best fit | Guide |
 |---|---|---|
-| **Unraid** | Unraid NAS & server arrays | Use the [ROMarrNG template](packaging/unraid/romarrng.xml); catalog listing is not yet published. |
+| **Unraid** | Unraid NAS & server arrays | Install from [ROMarrNG Community Apps](https://ca.unraid.net/apps/romarrng-0ix7ta406cq2i0) or use the [repository template](packaging/unraid/romarrng.xml). |
 | **Docker Compose** | Most servers, NAS hosts, or Docker Desktop | [Quick start below](#docker-compose-quick-start) |
 | **Windows app** | Windows 10/11 on x64 | [Download the Windows ZIP](docs/INSTALL.md#windows-app), extract it and double-click **ROMarr.exe**. No Python, PowerShell or .NET installation required. |
 | **Native Apple app** | iPhone, iPad or Mac (Remote Controller) | See [Apple apps](#apple-apps); signed distribution is not configured. |
