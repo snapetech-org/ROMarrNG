@@ -5523,7 +5523,9 @@ class ROMarr:
             terms.extend(search_spellings(alias))
         terms = list(dict.fromkeys(terms))
 
-        pool_size = min(12, max(4, len(terms) * max(1, len(sources)) + 1 + len(named)))
+        # The first Hub request starts immediately; leave one source-term slot
+        # queued so an earlier indexer refusal can keep that later term out.
+        pool_size = min(12, max(4, len(terms) * max(1, len(sources)) + len(named)))
         with ThreadPoolExecutor(max_workers=pool_size) as pool:
             hub_search = pool.submit(timed_hub)
             privacy = {}
