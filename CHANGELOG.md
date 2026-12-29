@@ -27,7 +27,7 @@
 
 ### Build and dependency updates
 
-- **CI:** Allows the evidence test runner up to 40 minutes for the full test suite.
+- **CI:** Allows the evidence test runner up to 40 minutes for the full test suite and refreshes the pinned ClusterFuzzLite Python builder with the current fuzz dependency lock.
 - **Runtime:** Refreshes the Python dependency locks and Playwright to 1.66.1. Android builds compile against API 37 for the current AndroidX dependency.
 
 Upstream ROMarr contributors suggested or contributed these changes to that project; ROMarrNG independently adapted and verified them for this fork:
