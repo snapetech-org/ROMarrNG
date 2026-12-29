@@ -1263,6 +1263,7 @@ class Store:
                     # A job or request may still finish after the last save.
                     write = self.tables.last_save if self._stopping else self.tables.save
                     self._to_database(lambda: write(self))
+                    self._saved_settings = copy.deepcopy(self.settings)
                     return
                 payload = self.document()
                 document = (json.dumps(self.state_crypto.seal(json.dumps(payload, indent=1)))

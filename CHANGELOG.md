@@ -10,6 +10,7 @@
 - **Search and downloads:** Adds Gopeed, JDownloader and pyLoad clients, plugin-first download handling, alternative and localized title matching, and live queue progress across downloaders.
 - **Workflow:** Adds bulk wanted and queue actions, setup guidance, additional emulator targets, and seasonal themes.
 - **State and databases:** Adds MariaDB and PostgreSQL support with TLS options and stores state records in queryable tables.
+- **Persistence:** Keeps the last committed settings after a database write loses its response and reconciles table state on the next save.
 
 #### Fixed and hardened
 

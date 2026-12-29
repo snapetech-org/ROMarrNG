@@ -390,7 +390,7 @@ def test_a_request_interrupted_while_searching_becomes_retryable(tmp_path):
 
     row = store.get_seerr_request("searching-id")
     assert row.status == "failed"
-    assert "restarted while searching" in row.error
+    assert "restarted before trying the next release" in row.error
 
 
 def test_concurrent_store_saves_cannot_replace_newer_state_with_an_old_snapshot(
