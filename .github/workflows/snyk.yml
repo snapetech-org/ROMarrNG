@@ -30,8 +30,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: snyk-${{ github.ref }}
-  cancel-in-progress: true
+  group: snyk-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 jobs:
   snyk:

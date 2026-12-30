@@ -36,8 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: romm-compat-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: romm-compat-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.romm_tag || 'default' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   discover:
@@ -111,9 +111,13 @@ jobs:
           retention-days: 30
 
   report:
+    concurrency:
+      group: romarr-compat-record
+      cancel-in-progress: false
+      queue: max
     name: record the result
     needs: [discover, contract]
-    if: always() && github.event_name != 'pull_request' && needs.discover.result == 'success'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.discover.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -183,7 +187,7 @@ jobs:
             echo "::warning::RELEASE_PAT is not set, so romm_compat.json was not updated ($CHANGES). See docs/ROMM-COMPATIBILITY.md."
             exit 0
           fi
-          branch="romm-compat/$(date -u +%Y%m%d%H%M)"
+          branch="romm-compat/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git config user.name "romarr-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"

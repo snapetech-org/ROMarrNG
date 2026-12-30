@@ -24,8 +24,8 @@ on:
         type: string
 
 concurrency:
-  group: apple-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  group: apple-${{ github.event_name }}-${{ inputs.version || github.event.release.tag_name || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 permissions:
   contents: read
@@ -76,6 +76,10 @@ jobs:
           retention-days: 7
 
   app-store:
+    concurrency:
+      group: romarr-apple-app-store
+      cancel-in-progress: false
+      queue: max
     name: Upload to App Store Connect (TestFlight)
     needs: build
     if: vars.ROMARRNG_APPLE_STORE_READY == 'true' && github.event_name != 'pull_request' && ((github.event_name == 'release' && !github.event.release.prerelease) || inputs.version != '')

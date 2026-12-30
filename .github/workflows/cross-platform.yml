@@ -23,9 +23,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: every-platform-${{ github.ref }}
+  group: every-platform-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   # Let running PR suites finish so new pushes do not interrupt runner assignment.
-  cancel-in-progress: ${{ github.event_name != 'pull_request' }}
+  cancel-in-progress: ${{ (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 permissions:
   contents: read

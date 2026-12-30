@@ -62,8 +62,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: clusterfuzzlite-${{ github.ref }}
-  cancel-in-progress: true
+  group: clusterfuzzlite-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fuzz-pr:
