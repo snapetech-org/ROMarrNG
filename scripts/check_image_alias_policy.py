@@ -51,12 +51,21 @@ def main() -> int:
             problems.append(f"Docker workflow still contains obsolete publisher reference: {obsolete}")
     if "name=ghcr.io/${GITHUB_REPOSITORY,,}" not in workflow:
         problems.append("Docker workflow must publish to the current repository's GHCR package")
-    if "group: docker-${{ (inputs.release_tag != '' || github.event_name == 'release') && 'stable-releases' || github.run_id }}" not in workflow:
-        problems.append("Explicit release builds must share a serialized stable-release queue")
-    if "queue: max" not in workflow:
-        problems.append("Docker workflow must preserve queued builds instead of replacing them")
-    if "cancel-in-progress: false" not in workflow:
-        problems.append("Docker workflow must not cancel earlier builds")
+    # Validation can overlap. The two distinct publishing lanes each
+    # serialize all release tags, and both must recheck ownership before push.
+    for job in ("image", "image-browser"):
+        block = workflow.split(f"\n  {job}:\n", 1)[-1].split("\n  image-browser:\n", 1)[0]
+        expected_group = "group: docker-publish-" + job + "-${{ (inputs.release_tag != '' || github.event_name == 'release') && 'stable-releases' || github.ref }}"
+        if not all(token in block for token in (expected_group, "queue: max", "cancel-in-progress: false",
+                                               "ref: ${{ needs.test.outputs.revision }}",
+                                               "git merge-base --is-ancestor", "git tag --merged")):
+            problems.append(f"{job} must serialize releases and verify the tested revision")
+        if not 0 <= block.find("git tag --merged") < block.find("id: push"):
+            problems.append(f"{job} must reject stale aliases before pushing")
+    for alias in ("browser", "stable-browser"):
+        expected = "type=raw,value=" + alias + ",enable=${{ needs.test.outputs.tag != '' && !contains(needs.test.outputs.tag, '-') }}"
+        if [line.strip() for line in workflow.splitlines() if line.strip().startswith(f"type=raw,value={alias},")] != [expected]:
+            problems.append(f"{alias} must follow tested stable releases")
     if "python scripts/check_stable_image_tags.py" not in workflow:
         problems.append("Docker workflow must verify published aliases against the stable release")
 

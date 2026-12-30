@@ -110,9 +110,9 @@ def test_known_release_version_does_not_imply_release_build(monkeypatch):
 def _check_docker_build_steps(workflow):
     """Check exact provenance in each Docker build, including future steps."""
     expected = {
-        "ROMARR_BUILD_KIND": "${{ startsWith(github.ref, 'refs/tags/') && 'release' || 'development' }}",
-        "ROMARR_SOURCE_REF": "${{ github.ref }}",
-        "ROMARR_SOURCE_REVISION": "${{ github.sha }}",
+        "ROMARR_BUILD_KIND": "${{ needs.test.outputs.tag != '' && 'release' || 'development' }}",
+        "ROMARR_SOURCE_REF": "${{ needs.test.outputs.source_ref }}",
+        "ROMARR_SOURCE_REVISION": "${{ needs.test.outputs.revision }}",
         "ROMARR_SOURCE_REPOSITORY": "${{ github.repository }}",
         "ROMARR_SOURCE_COMMITTED_AT": "${{ steps.source.outputs.committed_at }}",
     }
@@ -186,9 +186,9 @@ def test_docker_build_step_validator_rejects_misconfigured_steps():
           file: Dockerfile.browser
           push: true
           build-args: |
-            ROMARR_BUILD_KIND=${{ startsWith(github.ref, 'refs/tags/') && 'release' || 'development' }}
-            ROMARR_SOURCE_REF=${{ github.ref }}
-            ROMARR_SOURCE_REVISION=${{ github.sha }}
+            ROMARR_BUILD_KIND=${{ needs.test.outputs.tag != '' && 'release' || 'development' }}
+            ROMARR_SOURCE_REF=${{ needs.test.outputs.source_ref }}
+            ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}
             ROMARR_SOURCE_REPOSITORY=${{ github.repository }}
             ROMARR_SOURCE_COMMITTED_AT=${{ steps.source.outputs.committed_at }}
 """
@@ -215,7 +215,7 @@ def test_docker_build_step_validator_rejects_misconfigured_steps():
             _check_docker_build_steps(with_extra(quoted))
             with pytest.raises(AssertionError):
                 _check_docker_build_steps(with_extra(quoted.replace(
-                    "ROMARR_SOURCE_REVISION=${{ github.sha }}",
+                    "ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}",
                     "ROMARR_SOURCE_REVISION=${{ github.repository }}",
                 )))
     deeper = extra.replace("\n            ROMARR_", "\n              ROMARR_")
@@ -258,23 +258,23 @@ def test_docker_build_step_validator_rejects_misconfigured_steps():
 
     bad_cases = {
         "wrong revision": workflow.replace(
-            "ROMARR_SOURCE_REVISION=${{ github.sha }}",
+            "ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}",
             "ROMARR_SOURCE_REVISION=${{ github.repository }}", 1
         ),
         "missing argument": workflow.replace(
-            "            ROMARR_SOURCE_REVISION=${{ github.sha }}\n", "", 1
+            "            ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}\n", "", 1
         ),
         "duplicate argument": workflow.replace(
-            "            ROMARR_SOURCE_REVISION=${{ github.sha }}",
-            "            ROMARR_SOURCE_REVISION=${{ github.sha }}\n"
-            "            ROMARR_SOURCE_REVISION=${{ github.sha }}", 1,
+            "            ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}",
+            "            ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}\n"
+            "            ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}", 1,
         ),
         "build step beginning with if": with_extra(extra.replace(
-            "ROMARR_SOURCE_REVISION=${{ github.sha }}",
+            "ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}",
             "ROMARR_SOURCE_REVISION=${{ github.repository }}",
         )),
         "build step beginning with uses": with_extra(first_uses.replace(
-            "ROMARR_SOURCE_REVISION=${{ github.sha }}",
+            "ROMARR_SOURCE_REVISION=${{ needs.test.outputs.revision }}",
             "ROMARR_SOURCE_REVISION=${{ github.repository }}",
         )),
         "non-standard Dockerfile": bad_dockerfile,
@@ -351,8 +351,8 @@ def test_docker_smoke_enforces_expected_build_identity():
     assert workflow.count('docker exec -e EXPECTED_BUILD_TYPE=') == 2
     checks = {
         "type": ("EXPECTED_BUILD_TYPE", None),
-        "source_ref": ("EXPECTED_SOURCE_REF", "GITHUB_REF"),
-        "source_revision": ("EXPECTED_SOURCE_REVISION", "GITHUB_SHA"),
+        "source_ref": ("EXPECTED_SOURCE_REF", "SOURCE_REF"),
+        "source_revision": ("EXPECTED_SOURCE_REVISION", "SOURCE_REVISION"),
         "source_repository": ("EXPECTED_SOURCE_REPOSITORY", "GITHUB_REPOSITORY"),
         "source_committed_at": ("EXPECTED_SOURCE_COMMITTED_AT", "SOURCE_COMMITTED_AT"),
     }

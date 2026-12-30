@@ -190,7 +190,7 @@ def test_pull_request_image_validation_has_no_publish_permissions():
         job = docker["jobs"][name]
         assert job["if"] == "github.event_name != 'pull_request'"
         assert job["permissions"]["packages"] == "write"
-        assert job["needs"] == (["test", "native-arm64"] if name == "image" else "test")
+        assert job["needs"] == ["test", "native-arm64"]
     native = docker["jobs"]["native-arm64"]
     assert native["runs-on"] == "ubuntu-24.04-arm"
     assert native["permissions"] == {"contents": "read"}
