@@ -20,7 +20,9 @@ Find games, verify ROMs, and import them into your library.
 
 **If ROMarrNG saves you time, [give it a ⭐ on GitHub](https://github.com/snapetech-org/ROMarrNG/stargazers).** Stars are how other self-hosters find it.
 
-![ROMarrNG tour: Games, Interactive Search, Wanted, Plugins and Friends](docs/img/tour/tour.gif)
+<a href="docs/readme/library.webp"><img src="docs/readme/library.webp" width="100%" alt="ROMarrNG library showing game covers, disk counts and five platforms" /></a>
+
+[Browse the same library on a phone](docs/readme/mobile.webp)
 
 **[Install](guides/installation-and-editions.md#install)** · **[First setup](docs/GETTING-STARTED.md)** · **[SeerrNG integration](docs/SEERRNG-INTEGRATION.md)** · **[Android app](docs/ANDROID.md)** · **[Desktop clients](desktop/)** · **[Plugins](docs/PLUGINS.md)** · **[Roadmap](ROADMAP.md)** · **[Releases](https://github.com/snapetech-org/ROMarrNG/releases)** · **[Package status](docs/STORES.md)** · **[Privacy](docs/PRIVACY.md)**
 
