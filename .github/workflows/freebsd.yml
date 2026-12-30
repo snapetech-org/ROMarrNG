@@ -51,7 +51,7 @@ jobs:
           copyback: true
           prepare: |
             set -eu
-            pkg install -y python312 py312-pip rust gmake pkgconf libffi ca_root_nss cmake
+            pkg install -y python312 py312-sqlite3 py312-pip rust gmake pkgconf libffi ca_root_nss cmake
           run: |
             set -eu
             test "$(uname -s)" = FreeBSD
@@ -81,8 +81,8 @@ jobs:
             chmod 755 /tmp/bundle/romarrng
             (
               cd /tmp/bundle
-              PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/lib" /usr/local/bin/python3.12 -S -c 'from romarr.app import serve; import cryptography, Cryptodome, requests, pydantic_core'
-              printf '%s\n' 'Install FreeBSD python312 and libffi, then run ./romarrng.' 'This server archive excludes Playwright and Linux seccomp. Keep unconfined plugins disabled.' > FREEBSD.txt
+              PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/lib" /usr/local/bin/python3.12 -s -c 'from romarr.app import serve; import cryptography, Cryptodome, requests, pydantic_core'
+              printf '%s\n' 'Install FreeBSD python312, py312-sqlite3 and libffi, then run ./romarrng.' 'This server archive excludes Playwright and Linux seccomp. Keep unconfined plugins disabled.' > FREEBSD.txt
             )
             mkdir -p freebsd-out
             tar -czf freebsd-out/package.tar.gz -C /tmp/bundle .
