@@ -72,7 +72,7 @@ def test_no_release_and_wishlist_results_stay_distinct():
 @pytest.mark.parametrize("finish, message", [
     ("answer.resolve({ok:false,error:'already in the library'})", "already in the library"),
     ("answer.reject(new Error('offline'))",
-     "ROMarr did not answer. The search may still be running."),
+     "ROMarrNG did not answer. The search may still be running."),
 ])
 def test_a_failure_says_why_and_allows_another_try(finish, message):
     run(finish.join(["const {add,wish,status}=start();", ";await settle();"]) + f"""
