@@ -10,11 +10,25 @@ Find games, verify ROMs, and import them into your library.
 
 **Using SeerrNG?** ROMarrNG provides a dedicated SeerrNG integration API and scoped provider key. See [SeerrNG integration](docs/SEERRNG-INTEGRATION.md) for setup and security details.
 
-[![Tests and images](https://github.com/snapetech-org/ROMarrNG/actions/workflows/docker.yml/badge.svg)](https://github.com/snapetech-org/ROMarrNG/actions/workflows/docker.yml)
-[![Release](https://img.shields.io/github/v/release/snapetech-org/ROMarrNG)](https://github.com/snapetech-org/ROMarrNG/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/snapetech-org/ROMarrNG/total)](https://github.com/snapetech-org/ROMarrNG/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![GHCR](https://img.shields.io/badge/ghcr.io-snapetech-org%2Fromarrng-2496ED?logo=docker&logoColor=white)](https://github.com/snapetech-org/ROMarrNG/pkgs/container/romarr)
+<p align="center">
+  <a href="https://github.com/snapetech-org/ROMarrNG/actions/workflows/docker.yml"><img src="https://github.com/snapetech-org/ROMarrNG/actions/workflows/docker.yml/badge.svg" alt="Tests and images status"></a>
+  <a href="https://github.com/snapetech-org/ROMarrNG/releases/latest"><img src="https://img.shields.io/github/v/release/snapetech-org/ROMarrNG?sort=date&amp;label=version&amp;color=007ec6" alt="Latest release"></a>
+  <a href="https://github.com/snapetech-org/ROMarrNG/releases"><img src="https://img.shields.io/github/downloads/snapetech-org/ROMarrNG/total?color=007ec6" alt="Release downloads"></a>
+  <a href="https://github.com/orgs/snapetech-org/packages/container/package/romarrng"><img src="https://img.shields.io/badge/docker-romarrng-007ec6?logo=docker&amp;logoColor=white" alt="docker romarrng"></a>
+  <br>
+  <a href="packaging/aur/"><img src="https://img.shields.io/badge/AUR-recipe-007ec6?logo=archlinux&amp;logoColor=white" alt="AUR recipe"></a>
+  <a href="packaging/homebrew/"><img src="https://img.shields.io/badge/homebrew-formula-007ec6?logo=homebrew&amp;logoColor=white" alt="homebrew formula"></a>
+  <a href="packaging/nix/"><img src="https://img.shields.io/badge/nix-recipe-5267a3?logo=nixos&amp;logoColor=white" alt="nix recipe"></a>
+  <a href="packaging/chocolatey/"><img src="https://img.shields.io/badge/choco-package-3585a5?logo=chocolatey&amp;logoColor=white" alt="choco package"></a>
+  <a href="packaging/winget/"><img src="https://img.shields.io/badge/winget-manifest-089bb6" alt="winget manifest"></a>
+  <br>
+  <a href="packaging/unraid/"><img src="https://img.shields.io/badge/Unraid-template-007ec6" alt="Unraid template"></a>
+  <a href="https://github.com/snapetech-org/ROMarrNG/releases/latest"><img src="https://img.shields.io/badge/QNAP-QPKG-007ec6" alt="QNAP QPKG"></a>
+  <a href="https://github.com/snapetech-org/ROMarrNG/releases/latest"><img src="https://img.shields.io/badge/Synology-SPK-007ec6" alt="Synology SPK"></a>
+  <a href="https://github.com/renouji/romarr"><img src="https://img.shields.io/badge/base-ROMarr-873aac" alt="base ROMarr"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-de5a32" alt="license MIT"></a>
+  <a href="https://discord.gg/ZVzTpDjNV7"><img src="https://img.shields.io/badge/Discord-Join%20Chat-5865F2?logo=discord&amp;logoColor=white" alt="Discord Join Chat"></a>
+</p>
 
 **Chrome & ChromeOS:** [ROMarrNG Companion](docs/CHROME.md) can scan pages and optionally send links to your server. Its ZIP ships with ROMarrNG releases; it is not listed in either store yet.
 
