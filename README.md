@@ -91,6 +91,13 @@ More choices, Docker Compose and first-run steps are under [Install](#install) b
 </tr>
 </table>
 
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/readme/choose-a-library.png"><img src="docs/readme/choose-a-library.png" alt="ROMarrNG Lite setup with local folders, RomM and library options" width="100%" /></a><br /><sub>Choose a library</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/readme/release-profiles.png"><img src="docs/readme/release-profiles.png" alt="Region priority and minimum revision for game releases" width="100%" /></a><br /><sub>Release profiles</sub></td>
+</tr>
+</table>
+
 ## Why ROMarrNG?
 
 If you already run Radarr or Sonarr, you know the loop: add what you want, let it search, grab the best release and file it with the right name. ROMarrNG runs that loop for games, plus the checks a ROM collection needs:
@@ -290,6 +297,13 @@ Open **http://localhost:6868** on that computer, or **http://YOUR-SERVER-IP:6868
 Already have a download client? Its completed files must be visible to ROMarr. If the client reports `/downloads`, both containers should use that path for the same files. A client in a different container is reached by its Docker service name on a shared network, or by its host's address; `localhost` inside ROMarr means ROMarr itself. [Path examples and troubleshooting](docs/GETTING-STARTED.md#paths-that-need-to-agree).
 
 The image includes archive tools. **ROM Hub and its plugins are included on amd64, arm64 and armv7.** [Image tags, permissions, backup and updates](docs/INSTALL.md).
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/readme/themes.png"><img src="docs/readme/themes.png" alt="Theme chooser with colour previews and installation controls" width="100%" /></a><br /><sub>Themes</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/readme/connections.png"><img src="docs/readme/connections.png" alt="Notification providers for connecting ROMarrNG to other services" width="100%" /></a><br /><sub>Connections</sub></td>
+</tr>
+</table>
 
 ## Get your first result
 
