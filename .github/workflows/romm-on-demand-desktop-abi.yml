@@ -12,6 +12,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: check-romm-on-demand-desktop-abi-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref_type == 'branch') }}
+
 jobs:
   plan:
     # Receipt runs build Windows only. Planning the matrix here means the
@@ -58,6 +62,7 @@ jobs:
     if: needs.plan.outputs.run == 'true'
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
@@ -288,6 +293,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
+      max-parallel: 2
       matrix:
         arch: [X64, Arm64]
     permissions:

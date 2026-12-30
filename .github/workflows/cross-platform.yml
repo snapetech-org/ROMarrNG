@@ -46,6 +46,7 @@ jobs:
     timeout-minutes: ${{ matrix.platform == 'macOS' && 90 || 60 }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - os: ubuntu-latest
@@ -662,6 +663,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - os: ubuntu-latest

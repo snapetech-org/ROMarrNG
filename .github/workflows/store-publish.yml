@@ -33,6 +33,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: check-store-publish-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'automatic' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref_type == 'branch') }}
+
 jobs:
   build-extension-zip:
     if: github.event_name != 'workflow_dispatch' || !inputs.validate_chocolatey
@@ -92,6 +96,7 @@ jobs:
     name: Attach Companion ZIP to the ROMarrNG release
     if: github.event_name == 'release' && !github.event.release.prerelease
     needs: build-extension-zip
+    timeout-minutes: 120
     runs-on: ubuntu-latest
     permissions:
       contents: write

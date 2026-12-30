@@ -9,6 +9,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: check-server-release-preflight-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   container:
     permissions:
@@ -19,6 +23,7 @@ jobs:
     timeout-minutes: 35
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - {arch: amd64, runner: ubuntu-24.04}

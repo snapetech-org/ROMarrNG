@@ -33,6 +33,10 @@ env:
   APKG_TOOLS_URL: https://raw.githubusercontent.com/Orbernator/asustor-apps/ffc6857d9a381df1ee4e857f5ad5ddcb995760f2/romm-adm/tools/apkg-tools.py
   APKG_TOOLS_SHA256: 4a3915571fd6568d4471c5cba612beb29ae0f22ad605c68666e568808a480a62
 
+concurrency:
+  group: check-nas-packages-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref_type == 'branch') }}
+
 jobs:
   image:
     name: published image
@@ -95,6 +99,7 @@ jobs:
   compose:
     name: compose templates
     needs: image
+    timeout-minutes: 120
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,6 +137,7 @@ jobs:
   synology:
     name: Synology SPK (spksrc)
     needs: image
+    timeout-minutes: 120
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,6 +166,7 @@ jobs:
   qnap:
     name: QNAP QPKG (QDK)
     needs: image
+    timeout-minutes: 120
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,6 +203,7 @@ jobs:
   asustor:
     name: Asustor APK (apkg-tools)
     needs: image
+    timeout-minutes: 120
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -225,6 +233,7 @@ jobs:
     name: Attach to the release
     if: github.event_name == 'release'
     needs: [compose, synology, qnap, asustor]
+    timeout-minutes: 120
     runs-on: ubuntu-latest
     permissions:
       contents: write

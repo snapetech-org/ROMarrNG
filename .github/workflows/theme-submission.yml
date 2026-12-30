@@ -18,6 +18,11 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: issue-theme-submission-${{ github.event.issue.number || github.ref }}
+  queue: max
+  cancel-in-progress: false
+
 jobs:
   check:
     name: check submitted theme

@@ -31,12 +31,10 @@ on:
         type: string
         required: false
 
-# Keep every compatible hosted build. Explicit stable releases share a queue so
-# an older publish cannot overwrite aliases after a newer release.
+# Serialize stable publishes. Replace only obsolete branch and PR checks.
 concurrency:
-  group: docker-${{ (inputs.release_tag != '' || github.event_name == 'release') && 'stable-releases' || github.run_id }}
-  queue: max
-  cancel-in-progress: false
+  group: docker-${{ inputs.release_tag || github.event.release.tag_name || format('{0}-{1}', github.event_name, github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Jobs that publish ask for packages: write themselves; nothing else needs it.
 permissions:
@@ -44,6 +42,7 @@ permissions:
 
 jobs:
   test:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -159,6 +158,7 @@ jobs:
 
   native-arm64:
     if: github.event_name != 'pull_request'
+    timeout-minutes: 120
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -176,8 +176,13 @@ jobs:
             -c "from rom_hub.sandbox import install; install()"
 
   image:
+    concurrency:
+      group: docker-publish-image-${{ (inputs.release_tag != '' || github.event_name == 'release') && 'stable-releases' || github.ref }}
+      queue: max
+      cancel-in-progress: false
     needs: [test, native-arm64]
     if: github.event_name != 'pull_request'
+    timeout-minutes: 120
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -533,8 +538,13 @@ jobs:
   # cannot be installed at all (issue #35), so this is a separate tag rather
   # than a flag. No Chromium inside: it talks to a `playwright run-server`.
   image-browser:
+    concurrency:
+      group: docker-publish-image-browser-${{ (inputs.release_tag != '' || github.event_name == 'release') && 'stable-releases' || github.ref }}
+      queue: max
+      cancel-in-progress: false
     needs: test
     if: github.event_name != 'pull_request'
+    timeout-minutes: 120
     runs-on: ubuntu-latest
     permissions:
       contents: read

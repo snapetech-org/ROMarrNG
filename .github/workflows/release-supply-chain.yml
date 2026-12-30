@@ -101,6 +101,7 @@ jobs:
       attestations: write
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - name: standard

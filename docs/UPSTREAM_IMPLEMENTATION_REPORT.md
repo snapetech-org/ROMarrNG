@@ -99,11 +99,8 @@ Hub acquisition:
   while allowing ordinary threads. Plugin scratch is finite tmpfs with a
   per-file size bound. Confinement failure stops the operation unless the
   operator explicitly opts into unconfined plugins.
-- The trusted local test launcher is offline, uses a preconfigured Python
-  environment, and masks the checkout and neighboring workspace data from the
-  test process. Its Linux boundary refuses unsupported privilege states and
-  checks that process-dumpability can be restored. See the
-  [validation-engine guide](development/validation-engine.md) and
+- The October 2026 validation launcher was retired. See the current
+  [test and image workflow](../.github/workflows/docker.yml) and
   [security policy](../SECURITY.md).
 - GitHub checkout steps no longer persist the workflow token in the checked-out
   repository configuration.
